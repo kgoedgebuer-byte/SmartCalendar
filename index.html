@@ -140,6 +140,7 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
 .sync-box{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--card-2);margin:10px 0}
 .sync-code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.05rem;font-weight:800;letter-spacing:.04em;word-break:break-all;background:var(--card);border:2px dashed var(--border);border-radius:12px;padding:12px;margin:10px 0;text-align:center}
 .sync-form{display:grid;gap:8px;margin:10px 0}
+.sync-form[hidden],.sync-box[hidden]{display:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
@@ -244,7 +245,7 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
         <form class="sync-form" id="setupSyncForm" hidden>
           <div>
             <label for="setupCodeInput">Eenmalige setupcode</label>
-            <input id="setupCodeInput" type="password" autocomplete="off" placeholder="Setupcode van de beheerder">
+            <input id="setupCodeInput" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Plak hier de setupcode">
           </div>
           <p class="muted">Hiermee maak je één keer een persoonlijke, versleutelde synchronisatie. Daarna heb je alleen je koppelcode nodig.</p>
           <div class="actionrow">
@@ -1277,7 +1278,7 @@ $("#cancelGeneratedBtn").addEventListener("click", () => {
 });
 $("#setupSyncForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const setupCode = $("#setupCodeInput").value.trim();
+  const setupCode = $("#setupCodeInput").value.trim().toUpperCase().replace(/\s+/g, "");
   if(setupCode.length < 8){
     toast("Vul de eenmalige setupcode in.");
     return;
@@ -1335,8 +1336,10 @@ $("#confirmSetupBtn").addEventListener("click", async () => {
     updateSyncUI();
     toast("Synchronisatie gestart. Bestaande afspraken en taken worden geüpload.");
     await syncNow(true);
-  }catch{
-    toast("Starten lukte niet. Controleer de setupcode en je verbinding, of annuleer en begin opnieuw.");
+  }catch(err){
+    toast(err && err.status === 403
+      ? "De setupcode werd geweigerd. Kopieer ze exact uit de chat en probeer opnieuw."
+      : "De server was niet bereikbaar. Controleer je wifi of mobiele data en tik nogmaals op de groene knop.");
   }finally{
     button.disabled = false;
   }

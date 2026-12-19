@@ -143,7 +143,7 @@ async function handleCreateVault(request, env) {
     .first();
   const setupHash = await getMeta(db, "setup_hash");
   const setupExpiresAt = Number((await getMeta(db, "setup_expires_at")) || 0);
-  const presentedHash = await sha256Hex(setupCode.trim());
+  const presentedHash = await sha256Hex(setupCode.trim().toUpperCase().replace(/\s+/g, ""));
 
   const setupValid =
     !existing &&
