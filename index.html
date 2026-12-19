@@ -146,6 +146,17 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
 .sync-code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.05rem;font-weight:800;letter-spacing:.04em;word-break:break-all;background:var(--card);border:2px dashed var(--border);border-radius:12px;padding:12px;margin:10px 0;text-align:center}
 .sync-form{display:grid;gap:8px;margin:10px 0}
 .sync-form[hidden],.sync-box[hidden]{display:none}
+.mood{display:flex;gap:12px;align-items:center}
+.mood-dot{width:22px;height:22px;border-radius:999px;flex:0 0 auto;border:2px solid var(--line)}
+.mood-dot.ontspannen{background:#66bb6a}.mood-dot.druk{background:#ffb300}.mood-dot.overvol{background:#e53935}
+.mood strong{display:block}
+.warnings{border:2px solid #fb8c00;background:#fff3e0;color:#4e2600;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
+.warnings ul{margin:6px 0 0;padding-left:20px}
+.event{display:flex;gap:10px;align-items:center}
+.event .grow{flex:1;min-width:0}
+.thumb{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:0 0 auto;border:1.5px solid var(--line)}
+.photo-preview{max-width:100%;max-height:220px;border-radius:12px;border:1.5px solid var(--line)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
@@ -188,6 +199,10 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
 
   <div class="layout">
     <div>
+      <section class="panel" aria-labelledby="moodTitle">
+        <h2 id="moodTitle" class="sr-only">Moodmeter</h2>
+        <div class="mood" id="moodMeter" role="status"></div>
+      </section>
       <section class="view-card" id="calendarCard" aria-live="off">
         <div id="calendarView"></div>
       </section>
@@ -229,10 +244,17 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
           <button class="btn small" type="button" data-theme-choice="light" aria-pressed="true">Licht</button>
           <button class="btn small" type="button" data-theme-choice="dark" aria-pressed="false">Donker</button>
         </div>
+        <h3 style="margin-top:14px">Thema-presets</h3>
+        <div class="actionrow" role="group" aria-label="Thema-presets">
+          <button class="btn small" type="button" data-preset="neon" aria-pressed="false">Neon</button>
+          <button class="btn small" type="button" data-preset="minimal" aria-pressed="false">Minimal</button>
+          <button class="btn small" type="button" data-preset="speels" aria-pressed="false">Speels</button>
+        </div>
         <h3 style="margin-top:14px">Achtergrondkleur</h3>
         <div class="swatches" id="bgSwatches"></div>
         <h3>Rand- en balkkleur</h3>
         <div class="swatches" id="borderSwatches"></div>
+        <label class="checkline" style="margin:4px 0 12px"><input id="rolloverToggle" type="checkbox" checked> Open taken meenemen naar vandaag</label>
         <label class="checkline" style="margin:4px 0 12px"><input id="holidaysToggle" type="checkbox" checked> Belgische feestdagen tonen</label>
         <div class="actionrow">
           <button class="btn small" id="notifyBtn" type="button">Meldingen inschakelen</button>
@@ -353,6 +375,17 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
         <label for="eventNotes">Notities</label>
         <textarea id="eventNotes" maxlength="2000" placeholder="Extra info…"></textarea>
       </div>
+      <div>
+        <label for="eventPhoto">Foto-bijlage (alleen op dit toestel)</label>
+        <input id="eventPhoto" type="file" accept="image/*">
+        <p class="muted">De foto wordt alleen op dit toestel bewaard: ze synchroniseert niet mee en zit niet in een back-up.</p>
+        <div id="photoPreviewBox" hidden>
+          <img class="photo-preview" id="photoPreview" alt="Foto bij deze afspraak">
+          <div class="actionrow" style="margin-top:8px">
+            <button class="btn small danger" id="removePhotoBtn" type="button">Foto verwijderen</button>
+          </div>
+        </div>
+      </div>
       <p class="muted" id="repeatNote" hidden>Een herhalende afspraak wijzig of verwijder je in deze versie als volledige reeks.</p>
     </div>
     <div class="dialog-actions">
@@ -395,7 +428,12 @@ function save(key, value){
 }
 let events = load(KEYS.events, []);
 let tasks = load(KEYS.tasks, []);
-let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true}, load(KEYS.settings, {}));
+let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true, taskRollover:true, preset:""}, load(KEYS.settings, {}));
+const THEME_PRESETS = {
+  neon:{theme:"dark", bg:"#BBDEFB", border:"#80DEEA"},
+  minimal:{theme:"light", bg:"#FFFFFF", border:"#90CAF9"},
+  speels:{theme:"light", bg:"#FFF9C4", border:"#F48FB1"}
+};
 let notified = load(KEYS.notified, {});
 if(!Array.isArray(events)) events = [];
 if(!Array.isArray(tasks)) tasks = [];
@@ -561,10 +599,12 @@ function eventButton(occ, withDate){
   const color = CATEGORIES[ev.category] || "#F8BBD0";
   const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
     .filter(Boolean).join(" · ");
+  const thumb = photoIds.has(ev.id)
+    ? `<img class="thumb" data-photo-for="${esc(ev.id)}" alt="">` : "";
   return `<button type="button" class="event" data-edit="${esc(ev.id)}" style="--cat:${color}">
-    <strong>${esc(ev.title)}</strong>
+    ${thumb}<span class="grow"><strong>${esc(ev.title)}</strong>
     <span class="meta">${esc(meta)}</span>
-    <span class="cat" style="--cat:${color}">${esc(ev.category || "Privé")}</span>
+    <span class="cat" style="--cat:${color}">${esc(ev.category || "Privé")}</span></span>
   </button>`;
 }
 function eventListHTML(occs, emptyText, withDate){
@@ -581,6 +621,10 @@ function applySettings(){
     b.setAttribute("aria-pressed", String(b.dataset.themeChoice === settings.theme)));
   const holidaysToggle = $("#holidaysToggle");
   if(holidaysToggle) holidaysToggle.checked = settings.showHolidays !== false;
+  const rolloverToggle = $("#rolloverToggle");
+  if(rolloverToggle) rolloverToggle.checked = settings.taskRollover !== false;
+  $$("[data-preset]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.preset === settings.preset)));
   renderSwatches();
 }
 function renderSwatches(){
@@ -599,6 +643,59 @@ function periodLabel(){
   if(view === "day") return fmtDay.format(cursor);
   const mon = mondayOf(cursor), sun = addDays(mon, 6);
   return `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+}
+/* Moodmeter en reistijd-/conflictcheck (uit Full Option Agenda) */
+function moodForDay(day){
+  const key = dateKey(day);
+  const appts = occurrencesInRange(day, day, false).length;
+  const open = tasks.filter(t => !t.done && (!t.date || t.date <= key)).length;
+  const total = appts + open;
+  const level = total < 5 ? "Ontspannen" : total < 9 ? "Druk" : "Overvol";
+  const tip = level === "Overvol"
+    ? "Schrap of verplaats 1 afspraak voor ademruimte."
+    : level === "Druk" ? "Plan pauzes tussen je afspraken." : "Planning ziet er goed uit.";
+  return {appts, open, total, level, tip};
+}
+function renderMood(){
+  const box = $("#moodMeter");
+  if(!box) return;
+  const m = moodForDay(selected);
+  box.innerHTML = `<span class="mood-dot ${m.level.toLowerCase()}" aria-hidden="true"></span>
+    <div><strong>Moodmeter: ${m.level}</strong>
+    <span class="muted">${esc(fmtShort.format(selected))} · ${m.appts} afspraak${m.appts===1?"":"en"} en ${m.open} open taak${m.open===1?"":"en"}. ${esc(m.tip)}</span></div>`;
+}
+function minutesOf(t){
+  const m = /^(\d{2}):(\d{2})$/.exec(t || "");
+  return m ? (+m[1])*60 + (+m[2]) : null;
+}
+function dayWarnings(day){
+  const timed = occurrencesInRange(day, day, false)
+    .filter(o => !o.ev.allDay && minutesOf(o.ev.start) !== null)
+    .map(o => ({ev:o.ev, start:minutesOf(o.ev.start),
+      end:minutesOf(o.ev.end) !== null && minutesOf(o.ev.end) > minutesOf(o.ev.start)
+        ? minutesOf(o.ev.end) : minutesOf(o.ev.start) + 60}))
+    .sort((a,b) => a.start - b.start || a.end - b.end);
+  const warnings = [];
+  for(let i=0;i<timed.length;i++){
+    for(let j=i+1;j<timed.length;j++){
+      if(timed[j].start < timed[i].end)
+        warnings.push(`Overlap: “${timed[i].ev.title}” (${timed[i].ev.start}–${timed[i].ev.end || ""}) en “${timed[j].ev.title}” (${timed[j].ev.start}–${timed[j].ev.end || ""}) lopen door elkaar.`);
+    }
+  }
+  for(let i=0;i+1<timed.length;i++){
+    const a = timed[i], b = timed[i+1];
+    const gap = b.start - a.end;
+    const locA = String(a.ev.location || "").trim().toLowerCase();
+    const locB = String(b.ev.location || "").trim().toLowerCase();
+    if(gap >= 0 && gap < 30 && locA && locB && locA !== locB)
+      warnings.push(`Weinig reistijd: maar ${gap} minuten tussen “${a.ev.title}” (${a.ev.location}) en “${b.ev.title}” (${b.ev.location}).`);
+  }
+  return warnings;
+}
+function warningsHTML(day){
+  const w = dayWarnings(day);
+  if(!w.length) return "";
+  return `<div class="warnings" role="alert"><strong>Let op</strong><ul>${w.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
 }
 function renderCalendar(){
   $("#periodTitle").textContent = periodLabel();
@@ -649,14 +746,15 @@ function renderCalendar(){
     box.innerHTML = html + "</div>";
   } else {
     const list = occurrencesInRange(cursor, cursor, true);
-    box.innerHTML = `<h2>${esc(fmtDay.format(cursor))}</h2>` +
+    box.innerHTML = `<h2>${esc(fmtDay.format(cursor))}</h2>` + warningsHTML(cursor) +
       eventListHTML(list, "Niets gepland op deze dag. Voeg een afspraak toe met de knop bovenaan.", false);
   }
 }
 function renderSelected(){
   $("#selectedTitle").textContent = "Geselecteerde dag: " + fmtDay.format(selected);
   const list = occurrencesInRange(selected, selected, true);
-  $("#selectedDay").innerHTML = eventListHTML(list, "Niets gepland op deze dag.", false) +
+  renderMood();
+  $("#selectedDay").innerHTML = warningsHTML(selected) + eventListHTML(list, "Niets gepland op deze dag.", false) +
     `<p style="margin:12px 0 0"><button type="button" class="btn small primary" data-add-on="${dateKey(selected)}">Afspraak op deze dag</button></p>`;
 }
 function renderUpcoming(){
@@ -712,6 +810,7 @@ function renderAll(){
   renderTasks();
   updateNotifyStatus();
   updateSyncUI();
+  hydratePhotoThumbs();
 }
 let toastTimer;
 function toast(msg){
@@ -722,6 +821,83 @@ function toast(msg){
   toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
+/* Foto-bijlagen: alleen lokaal in IndexedDB, nooit in sync of export. */
+let photoIds = new Set();
+const photoUrlCache = new Map();
+let pendingPhoto = null; /* {blob,url} nieuwe foto, of {remove:true} */
+function openPhotoDb(){
+  return new Promise((resolve, reject) => {
+    if(!("indexedDB" in window)){ reject(new Error("geen IndexedDB")); return; }
+    const req = indexedDB.open("smartcalendar-photos", 1);
+    req.onupgradeneeded = () => { req.result.createObjectStore("photos", {keyPath:"id"}); };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function photoStore(mode, action){
+  const db = await openPhotoDb();
+  try{
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("photos", mode);
+      const req = action(tx.objectStore("photos"));
+      tx.oncomplete = () => resolve(req ? req.result : undefined);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  }finally{ db.close(); }
+}
+async function refreshPhotoIds(){
+  try{
+    const keys = await photoStore("readonly", (store) => store.getAllKeys());
+    photoIds = new Set(keys || []);
+  }catch{ photoIds = new Set(); }
+}
+async function photoUrl(id){
+  if(photoUrlCache.has(id)) return photoUrlCache.get(id);
+  try{
+    const rec = await photoStore("readonly", (store) => store.get(id));
+    if(!rec || !rec.blob) return null;
+    const url = URL.createObjectURL(rec.blob);
+    photoUrlCache.set(id, url);
+    return url;
+  }catch{ return null; }
+}
+function revokePhotoUrl(id){
+  const url = photoUrlCache.get(id);
+  if(url){ URL.revokeObjectURL(url); photoUrlCache.delete(id); }
+}
+async function hydratePhotoThumbs(){
+  for(const img of $$("img[data-photo-for]")){
+    if(img.dataset.loaded) continue;
+    img.dataset.loaded = "1";
+    const url = await photoUrl(img.dataset.photoFor);
+    if(url) img.src = url; else img.remove();
+  }
+}
+async function savePhoto(id, blob){
+  await photoStore("readwrite", (store) => store.put({id, blob, updatedAt:Date.now()}));
+  photoIds.add(id);
+  revokePhotoUrl(id);
+}
+async function deletePhoto(id){
+  revokePhotoUrl(id);
+  photoIds.delete(id);
+  try{ await photoStore("readwrite", (store) => store.delete(id)); }catch{ /* al weg */ }
+}
+async function shrinkPhoto(file){
+  try{
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    if(scale >= 1 && file.size <= 1500000){ bitmap.close(); return file; }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise(r => canvas.toBlob(r, "image/jpeg", 0.85));
+    return blob || file;
+  }catch{ return file; }
+}
 function fillCategories(){
   $("#eventCategory").innerHTML = Object.keys(CATEGORIES)
     .map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
@@ -747,6 +923,18 @@ function openEventDialog(ev, presetDate){
   $("#eventNotes").value = ev ? (ev.notes || "") : "";
   $("#deleteEventBtn").hidden = !ev;
   $("#repeatNote").hidden = !(ev && ev.repeat && ev.repeat !== "none");
+  pendingPhoto = null;
+  $("#eventPhoto").value = "";
+  $("#photoPreviewBox").hidden = true;
+  $("#photoPreview").removeAttribute("src");
+  if(ev && photoIds.has(ev.id)){
+    photoUrl(ev.id).then(url => {
+      if(url && $("#eventId").value === ev.id){
+        $("#photoPreview").src = url;
+        $("#photoPreviewBox").hidden = false;
+      }
+    });
+  }
   syncTimeFields();
   const dlg = $("#eventDialog");
   if(!dlg.open) dlg.showModal();
@@ -756,6 +944,23 @@ function closeDialog(){ const d = $("#eventDialog"); if(d.open) d.close(); }
 
 $("#eventAllDay").addEventListener("change", syncTimeFields);
 $("#cancelEventBtn").addEventListener("click", closeDialog);
+$("#eventPhoto").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  if(!file) return;
+  if(!file.type.startsWith("image/")){ toast("Kies een afbeeldingsbestand."); return; }
+  const blob = await shrinkPhoto(file);
+  if(pendingPhoto && pendingPhoto.url) URL.revokeObjectURL(pendingPhoto.url);
+  pendingPhoto = {blob, url:URL.createObjectURL(blob)};
+  $("#photoPreview").src = pendingPhoto.url;
+  $("#photoPreviewBox").hidden = false;
+});
+$("#removePhotoBtn").addEventListener("click", () => {
+  if(pendingPhoto && pendingPhoto.url) URL.revokeObjectURL(pendingPhoto.url);
+  pendingPhoto = {remove:true};
+  $("#eventPhoto").value = "";
+  $("#photoPreviewBox").hidden = true;
+  $("#photoPreview").removeAttribute("src");
+});
 $("#newEventBtn").addEventListener("click", () => openEventDialog(null));
 $("#deleteEventBtn").addEventListener("click", () => {
   const id = $("#eventId").value;
@@ -766,6 +971,7 @@ $("#deleteEventBtn").addEventListener("click", () => {
     : `“${ev.title}” verwijderen?`;
   if(!confirm(msg)) return;
   events = events.filter(e => e.id !== id);
+  deletePhoto(id);
   recordTombstone("event", id, nextUpdatedAt(ev.updatedAt));
   save(KEYS.events, events);
   markDirty("event", id);
@@ -773,7 +979,7 @@ $("#deleteEventBtn").addEventListener("click", () => {
   renderAll();
   toast("Afspraak verwijderd.");
 });
-$("#eventForm").addEventListener("submit", (e) => {
+$("#eventForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = $("#eventTitle").value.trim();
   const date = $("#eventDate").value;
@@ -809,6 +1015,14 @@ $("#eventForm").addEventListener("submit", (e) => {
   removeTombstone("event", savedId);
   save(KEYS.events, events);
   markDirty("event", savedId);
+  if(pendingPhoto && pendingPhoto.blob){
+    try{ await savePhoto(savedId, pendingPhoto.blob); }
+    catch{ toast("Foto bewaren lukte niet (opslag vol?). De afspraak is wel bewaard."); }
+  }else if(pendingPhoto && pendingPhoto.remove){
+    await deletePhoto(savedId);
+  }
+  if(pendingPhoto && pendingPhoto.url) URL.revokeObjectURL(pendingPhoto.url);
+  pendingPhoto = null;
   selected = parseDate(date);
   cursor = parseDate(date);
   closeDialog();
@@ -833,16 +1047,24 @@ document.addEventListener("click", (e) => {
   if(add){ openEventDialog(null, add.dataset.addOn); return; }
   const viewBtn = e.target.closest("[data-view]");
   if(viewBtn){ view = viewBtn.dataset.view; renderCalendar(); return; }
+  const presetBtn = e.target.closest("[data-preset]");
+  if(presetBtn && THEME_PRESETS[presetBtn.dataset.preset]){
+    Object.assign(settings, THEME_PRESETS[presetBtn.dataset.preset],
+      {preset:presetBtn.dataset.preset});
+    save(KEYS.settings, settings); applySettings(); return;
+  }
   const themeBtn = e.target.closest("[data-theme-choice]");
   if(themeBtn){
     settings.theme = themeBtn.dataset.themeChoice;
+    settings.preset = "";
     save(KEYS.settings, settings); applySettings(); return;
   }
   const bgBtn = e.target.closest("[data-bg]");
-  if(bgBtn){ settings.bg = bgBtn.dataset.bg; save(KEYS.settings, settings); applySettings(); return; }
+  if(bgBtn){ settings.bg = bgBtn.dataset.bg; settings.preset = ""; save(KEYS.settings, settings); applySettings(); return; }
   const borderBtn = e.target.closest("[data-border]");
   if(borderBtn){
     settings.border = borderBtn.dataset.border;
+    settings.preset = "";
     save(KEYS.settings, settings); applySettings(); return;
   }
   const del = e.target.closest("[data-task-delete]");
@@ -881,6 +1103,30 @@ function move(dir){
   renderCalendar(); renderSelected();
 }
 $("#searchInput").addEventListener("input", renderSearch);
+function rolloverTasks(){
+  if(settings.taskRollover === false) return 0;
+  const todayKey = dateKey(new Date());
+  let moved = 0;
+  for(const t of tasks){
+    if(!t.done && t.date && parseDate(t.date) && t.date < todayKey){
+      t.date = todayKey;
+      t.updatedAt = nextUpdatedAt(t.updatedAt);
+      markDirty("task", t.id, false);
+      moved++;
+    }
+  }
+  if(moved){ save(KEYS.tasks, tasks); scheduleSync(500); }
+  return moved;
+}
+$("#rolloverToggle").addEventListener("change", (e) => {
+  settings.taskRollover = e.target.checked;
+  save(KEYS.settings, settings);
+  if(e.target.checked){
+    const moved = rolloverTasks();
+    renderTasks(); renderMood();
+    if(moved) toast(`${moved} open taak${moved===1?"":"en"} naar vandaag verplaatst.`);
+  }
+});
 $("#holidaysToggle").addEventListener("change", (e) => {
   settings.showHolidays = e.target.checked;
   save(KEYS.settings, settings);
@@ -963,6 +1209,7 @@ $("#importFile").addEventListener("change", async (e) => {
     for(const t of tasks){ removeTombstone("task", t.id); markDirty("task", t.id, false); }
     for(const stone of tombstones) markDirty(stone.type, stone.id, false);
     save(KEYS.events, events); save(KEYS.tasks, tasks); save(KEYS.settings, settings);
+    for(const pid of [...photoIds]) if(!newEventIds.has(pid)) deletePhoto(pid);
     scheduleSync(300);
     renderAll();
     toast("Back-up geïmporteerd.");
@@ -1208,7 +1455,7 @@ async function applyServerItem(item, cryptoKey){
     return false;
   }
   if(item.deleted){
-    if(item.type === "event") events = events.filter(ev => ev.id !== item.id);
+    if(item.type === "event"){ events = events.filter(ev => ev.id !== item.id); deletePhoto(item.id); }
     else tasks = tasks.filter(t => t.id !== item.id);
     recordTombstone(item.type, item.id, item.updated_at);
   }else{
@@ -1544,6 +1791,8 @@ function checkReminders(){
   if(changed) save(KEYS.notified, notified);
 }
 
+rolloverTasks();
+refreshPhotoIds().then(() => renderAll());
 renderAll();
 checkReminders();
 setInterval(checkReminders, 30000);

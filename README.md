@@ -22,7 +22,23 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   *Instellingen & back-up → Belgische feestdagen tonen*. Feestdagen worden
   niet als afspraken opgeslagen, niet gesynchroniseerd en geven geen
   herinneringen; de aan/uit-voorkeur blijft per toestel.
-- Takenlijst met afvinken en optionele datum
+- Takenlijst met afvinken en optionele datum. Open taken met een datum in
+  het verleden worden bij het openen automatisch naar vandaag verplaatst
+  (uit te zetten via *Instellingen & back-up → Open taken meenemen naar
+  vandaag*; standaard aan). Zo'n verplaatsing synchroniseert als gewone
+  wijziging mee.
+- **Moodmeter** bovenaan: toont voor de geselecteerde dag hoe druk het is
+  (Ontspannen / Druk / Overvol met een korte tip), op basis van de
+  afspraken die dag plus open taken tot en met die dag.
+- **Reistijd- en conflictcheck**: waarschuwt bij de geselecteerde dag en in
+  de dagweergave voor overlappende afspraken en voor opeenvolgende
+  afspraken op verschillende locaties met minder dan 30 minuten ertussen.
+- **Foto-bijlage** bij een afspraak (bijv. een uitnodiging of ticket), met
+  miniatuur in de lijsten. De foto wordt verkleind en alleen lokaal op dit
+  toestel bewaard (IndexedDB): ze synchroniseert **niet** mee en zit
+  **niet** in een back-up-export. Een afspraak verwijderen ruimt de foto op.
+- Thema-presets **Neon / Minimal / Speels** naast de handmatige
+  kleurkeuze (per toestel).
 - Licht/donker-modus en keuze uit SmartShop-pastelkleuren voor achtergrond
   en rand/balk (per toestel)
 - Installeerbaar als app (PWA) en offline bruikbaar na het eerste bezoek
