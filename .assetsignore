@@ -1,0 +1,9 @@
+# Niet als publiek asset uploaden (assets-map is de repo-root)
+README.md
+wrangler.jsonc
+.assetsignore
+.git
+.gitignore
+.wrangler
+node_modules
+.DS_Store

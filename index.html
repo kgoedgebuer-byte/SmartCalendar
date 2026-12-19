@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="SmartCalendar: persoonlijke agenda, gratis en lokaal in je browser.">
+<meta name="theme-color" content="#F48FB1">
+<title>SmartCalendar</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+:root{
+  --bg:#FCE4EC; --border:#F48FB1; --card:#ffffff; --card-2:#fff7fa;
+  --text:#212121; --muted:#5d4a52; --line:#e8c7d3; --focus:#7b1fa2;
+  --shadow:0 2px 10px rgba(120,40,80,.14); --radius:16px;
+}
+html[data-theme="dark"]{
+  --card:#262027; --card-2:#2f2830; --text:#f7eef2; --muted:#d8c3cc;
+  --line:#4a3a42; --focus:#f8bbd0; --shadow:0 2px 10px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  background:var(--bg); color:var(--text); line-height:1.45;
+  -webkit-tap-highlight-color:transparent;
+}
+html[data-theme="dark"] body{background:#171318}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:8px}
+.skip{position:absolute;left:-999px;top:0;background:var(--card);padding:10px 14px;z-index:50}
+.skip:focus{left:8px;top:8px}
+header.appbar{
+  position:sticky;top:0;z-index:20;background:var(--border);color:#212121;
+  padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
+  box-shadow:var(--shadow);
+}
+.appbar-inner{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px}
+.logo{width:40px;height:40px;flex:0 0 auto}
+h1{font-size:1.35rem;margin:0;font-weight:800;letter-spacing:.2px}
+.tagline{font-size:.82rem;margin:0;color:#4a2436}
+.spacer{flex:1}
+main{max-width:1180px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
+.toolbar,.panel,.view-card{
+  background:var(--card);border:2px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:14px;margin-bottom:14px;
+}
+.toolbar{display:grid;gap:12px}
+.navrow,.viewrow,.actionrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.period{font-size:1.2rem;font-weight:800;margin:0;flex:1;min-width:170px;text-transform:capitalize}
+.btn{
+  min-height:44px;border:2px solid var(--border);background:var(--card-2);color:var(--text);
+  border-radius:999px;padding:8px 15px;font-weight:700;
+}
+.btn:hover{filter:brightness(.98)}
+.btn.primary{background:var(--border);color:#212121}
+.btn.danger{border-color:#c62828;color:#b71c1c;background:var(--card)}
+html[data-theme="dark"] .btn.danger{color:#ffcdd2}
+.btn[aria-pressed="true"]{background:var(--border);color:#212121}
+.btn.small{min-height:38px;padding:5px 11px;font-size:.92rem}
+.icon-btn{width:44px;padding:8px;display:inline-grid;place-items:center}
+.icon-btn svg{width:20px;height:20px}
+.search{flex:1;min-width:200px}
+label{font-weight:700;display:block;margin-bottom:5px}
+input[type="search"],input[type="text"],input[type="date"],input[type="time"],select,textarea{
+  width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:12px;
+  background:var(--card);padding:9px 11px;
+}
+textarea{min-height:76px;resize:vertical}
+.layout{display:grid;gap:14px}
+@media(min-width:960px){.layout{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+h2{font-size:1.08rem;margin:0 0 10px}
+h3{font-size:1rem;margin:0 0 8px}
+.muted{color:var(--muted)}
+.empty{border:1.5px dashed var(--line);border-radius:12px;padding:16px;text-align:center;color:var(--muted)}
+.weekdays,.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.weekdays div{text-align:center;font-weight:800;font-size:.82rem;padding:4px 0;color:var(--muted)}
+.day-cell{
+  min-height:86px;border:1.5px solid var(--line);border-radius:12px;padding:5px;
+  background:var(--card-2);overflow:hidden;
+}
+.day-cell.outside{opacity:.48}
+.day-cell.today{border-color:var(--border);border-width:3px}
+.day-cell.selected{outline:3px solid var(--focus);outline-offset:-3px}
+.day-num{
+  border:0;background:transparent;font-weight:800;min-width:34px;min-height:34px;
+  border-radius:999px;padding:4px;
+}
+.today .day-num{background:var(--border);color:#212121}
+.chip{
+  display:block;width:100%;text-align:left;border:0;border-radius:8px;color:#212121;
+  padding:3px 6px;margin-top:3px;font-size:.76rem;font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:24px;
+}
+.more{font-size:.76rem;color:var(--muted);font-weight:700;padding:2px 4px}
+@media(max-width:560px){
+  .day-cell{min-height:70px;padding:3px}
+  .chip{font-size:.68rem;padding:2px 4px}
+  h1{font-size:1.2rem}.tagline{display:none}
+}
+.week-grid{display:grid;grid-template-columns:repeat(7,minmax(150px,1fr));gap:8px;overflow-x:auto;padding-bottom:6px}
+.week-day{border:1.5px solid var(--line);border-radius:12px;padding:9px;background:var(--card-2);min-height:180px}
+.week-day.today{border:3px solid var(--border)}
+.event-list{display:grid;gap:8px}
+.event{
+  width:100%;text-align:left;border:1.5px solid var(--line);border-left:10px solid var(--cat,#F8BBD0);
+  background:var(--card-2);border-radius:12px;padding:10px 12px;min-height:48px;
+}
+.event strong{display:block}
+.event .meta{color:var(--muted);font-size:.9rem}
+.cat{display:inline-block;border-radius:999px;padding:1px 8px;color:#212121;font-size:.78rem;font-weight:800;background:var(--cat,#F8BBD0)}
+.task-form{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+.task{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card-2);margin-bottom:8px}
+.task input[type="checkbox"]{width:24px;height:24px;flex:0 0 auto;margin-top:2px;accent-color:#c2185b}
+.task .grow{flex:1}
+.task.done .task-title{text-decoration:line-through;color:var(--muted)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.swatch{width:44px;height:44px;border-radius:999px;border:2px solid var(--line);padding:0}
+.swatch[aria-pressed="true"]{outline:3px solid var(--focus);outline-offset:2px}
+dialog{
+  border:2px solid var(--border);border-radius:18px;background:var(--card);color:var(--text);
+  width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;box-shadow:var(--shadow);
+}
+dialog::backdrop{background:rgba(30,10,20,.55)}
+.dialog-body{padding:18px;overflow:auto}
+.form-grid{display:grid;gap:12px}
+@media(min-width:560px){.form-grid.two{grid-template-columns:1fr 1fr}}
+.checkline{display:flex;gap:10px;align-items:center;font-weight:700}
+.checkline input{width:24px;height:24px;accent-color:#c2185b}
+.dialog-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-top:16px}
+.toast{
+  position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);
+  background:#212121;color:#fff;border-radius:999px;padding:11px 17px;z-index:60;
+  box-shadow:var(--shadow);max-width:calc(100vw - 28px);text-align:center;
+}
+.toast[hidden]{display:none}
+footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<a class="skip" href="#inhoud">Naar inhoud</a>
+<header class="appbar">
+  <div class="appbar-inner">
+    <img class="logo" src="icon.svg" alt="">
+    <div>
+      <h1>SmartCalendar</h1>
+      <p class="tagline">Persoonlijke agenda · lokaal &amp; gratis</p>
+    </div>
+    <div class="spacer"></div>
+    <button class="btn primary" id="newEventBtn" type="button">+ Afspraak</button>
+  </div>
+</header>
+
+<main id="inhoud">
+  <section class="toolbar" aria-label="Agenda bediening">
+    <div class="navrow">
+      <button class="btn icon-btn" id="prevBtn" type="button" aria-label="Vorige periode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="btn" id="todayBtn" type="button">Vandaag</button>
+      <button class="btn icon-btn" id="nextBtn" type="button" aria-label="Volgende periode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <h2 class="period" id="periodTitle"></h2>
+    </div>
+    <div class="viewrow" role="group" aria-label="Weergave">
+      <button class="btn" type="button" data-view="month" aria-pressed="true">Maand</button>
+      <button class="btn" type="button" data-view="week" aria-pressed="false">Week</button>
+      <button class="btn" type="button" data-view="day" aria-pressed="false">Dag</button>
+      <div class="search">
+        <label class="sr-only" for="searchInput">Zoek in afspraken</label>
+        <input id="searchInput" type="search" placeholder="Zoek afspraak, plaats of notitie…" autocomplete="off">
+      </div>
+    </div>
+  </section>
+
+  <div class="layout">
+    <div>
+      <section class="view-card" id="calendarCard" aria-live="off">
+        <div id="calendarView"></div>
+      </section>
+      <section class="panel" id="searchPanel" hidden>
+        <h2>Zoekresultaten</h2>
+        <div id="searchResults"></div>
+      </section>
+      <section class="panel" aria-labelledby="selectedTitle">
+        <h2 id="selectedTitle">Geselecteerde dag</h2>
+        <div id="selectedDay"></div>
+      </section>
+    </div>
+
+    <aside>
+      <section class="panel" aria-labelledby="upcomingTitle">
+        <h2 id="upcomingTitle">Komende afspraken</h2>
+        <div id="upcoming"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="tasksTitle">
+        <h2 id="tasksTitle">Taken</h2>
+        <form class="task-form" id="taskForm">
+          <div>
+            <label for="taskTitle">Nieuwe taak</label>
+            <input id="taskTitle" type="text" maxlength="160" placeholder="Wat moet er gebeuren?">
+          </div>
+          <div>
+            <label for="taskDate">Datum (optioneel)</label>
+            <input id="taskDate" type="date">
+          </div>
+          <button class="btn primary" type="submit">Taak toevoegen</button>
+        </form>
+        <div id="taskList"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="settingsTitle">
+        <h2 id="settingsTitle">Instellingen &amp; back-up</h2>
+        <div class="actionrow" role="group" aria-label="Thema">
+          <button class="btn small" type="button" data-theme-choice="light" aria-pressed="true">Licht</button>
+          <button class="btn small" type="button" data-theme-choice="dark" aria-pressed="false">Donker</button>
+        </div>
+        <h3 style="margin-top:14px">Achtergrondkleur</h3>
+        <div class="swatches" id="bgSwatches"></div>
+        <h3>Rand- en balkkleur</h3>
+        <div class="swatches" id="borderSwatches"></div>
+        <div class="actionrow">
+          <button class="btn small" id="notifyBtn" type="button">Meldingen inschakelen</button>
+        </div>
+        <p class="muted" id="notifyStatus"></p>
+        <div class="actionrow">
+          <button class="btn small" id="exportBtn" type="button">Back-up exporteren</button>
+          <button class="btn small" id="importBtn" type="button">Back-up importeren</button>
+          <input class="sr-only" id="importFile" type="file" accept="application/json,.json">
+        </div>
+        <p class="muted">Je gegevens staan alleen in deze browser op dit toestel. Exporteer regelmatig een back-up.</p>
+      </section>
+    </aside>
+  </div>
+  <footer>SmartCalendar werkt offline na het eerste bezoek. Geen account, geen synchronisatie, geen kosten.</footer>
+</main>
+
+<dialog id="eventDialog" aria-labelledby="dialogTitle">
+  <form class="dialog-body" id="eventForm" method="dialog">
+    <h2 id="dialogTitle">Afspraak</h2>
+    <input type="hidden" id="eventId">
+    <div class="form-grid">
+      <div>
+        <label for="eventTitle">Titel *</label>
+        <input id="eventTitle" type="text" required maxlength="160" placeholder="Bijv. Tandarts">
+      </div>
+      <div class="form-grid two">
+        <div>
+          <label for="eventDate">Datum *</label>
+          <input id="eventDate" type="date" required>
+        </div>
+        <div>
+          <label for="eventCategory">Categorie</label>
+          <select id="eventCategory"></select>
+        </div>
+      </div>
+      <label class="checkline"><input id="eventAllDay" type="checkbox"> Hele dag</label>
+      <div class="form-grid two" id="timeFields">
+        <div>
+          <label for="eventStart">Begintijd</label>
+          <input id="eventStart" type="time" value="09:00">
+        </div>
+        <div>
+          <label for="eventEnd">Eindtijd</label>
+          <input id="eventEnd" type="time" value="10:00">
+        </div>
+      </div>
+      <div class="form-grid two">
+        <div>
+          <label for="eventRepeat">Herhaling</label>
+          <select id="eventRepeat">
+            <option value="none">Geen</option>
+            <option value="daily">Dagelijks</option>
+            <option value="weekly">Wekelijks</option>
+            <option value="monthly">Maandelijks</option>
+            <option value="yearly">Jaarlijks (bijv. verjaardag)</option>
+          </select>
+        </div>
+        <div>
+          <label for="eventReminder">Herinnering</label>
+          <select id="eventReminder">
+            <option value="">Geen</option>
+            <option value="0">Op tijd</option>
+            <option value="15">15 minuten vooraf</option>
+            <option value="60">1 uur vooraf</option>
+            <option value="1440">1 dag vooraf</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label for="eventLocation">Locatie</label>
+        <input id="eventLocation" type="text" maxlength="160" placeholder="Waar?">
+      </div>
+      <div>
+        <label for="eventNotes">Notities</label>
+        <textarea id="eventNotes" maxlength="2000" placeholder="Extra info…"></textarea>
+      </div>
+      <p class="muted" id="repeatNote" hidden>Een herhalende afspraak wijzig of verwijder je in deze versie als volledige reeks.</p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn danger" id="deleteEventBtn" type="button" hidden>Verwijderen</button>
+      <span class="spacer"></span>
+      <button class="btn" id="cancelEventBtn" type="button">Annuleren</button>
+      <button class="btn primary" type="submit">Bewaren</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<script>
+"use strict";
+const CATEGORIES = {
+  "Werk":"#BBDEFB", "Privé":"#F8BBD0", "Familie":"#C8E6C9",
+  "Afspraken":"#FFE0B2", "Herinneringen":"#FFF9C4",
+  "Verjaardagen":"#E1BEE7", "Taken":"#B2EBF2"
+};
+const BG_CHOICES = ["#FCE4EC","#E1BEE7","#BBDEFB","#C8E6C9","#FFF9C4","#FFE0B2","#B2EBF2","#FFFFFF"];
+const BORDER_CHOICES = ["#F48FB1","#CE93D8","#90CAF9","#A5D6A7","#FFF59D","#FFAB91","#80DEEA"];
+const KEYS = {
+  events:"smartcalendar_events_v1", tasks:"smartcalendar_tasks_v1",
+  settings:"smartcalendar_settings_v1", notified:"smartcalendar_notified_v1"
+};
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+
+function load(key, fallback){
+  try{
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  }catch{ return fallback; }
+}
+function save(key, value){
+  try{ localStorage.setItem(key, JSON.stringify(value)); }
+  catch{ toast("Bewaren lukte niet. Exporteer een back-up en maak ruimte vrij."); }
+}
+let events = load(KEYS.events, []);
+let tasks = load(KEYS.tasks, []);
+let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1"}, load(KEYS.settings, {}));
+let notified = load(KEYS.notified, {});
+if(!Array.isArray(events)) events = [];
+if(!Array.isArray(tasks)) tasks = [];
+
+let view = "month";
+let cursor = startOfDay(new Date());
+let selected = startOfDay(new Date());
+
+function startOfDay(d){ return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function addDays(d, n){ const x = new Date(d); x.setDate(x.getDate()+n); return x; }
+function addMonthsClamped(d, n){
+  const day = d.getDate();
+  const x = new Date(d.getFullYear(), d.getMonth()+n, 1);
+  const last = new Date(x.getFullYear(), x.getMonth()+1, 0).getDate();
+  x.setDate(Math.min(day, last));
+  return x;
+}
+function parseDate(s){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || "");
+  if(!m) return null;
+  const d = new Date(+m[1], +m[2]-1, +m[3]);
+  return (d.getFullYear()===+m[1] && d.getMonth()===+m[2]-1 && d.getDate()===+m[3]) ? d : null;
+}
+function dateKey(d){
+  const p = (n) => String(n).padStart(2,"0");
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+function sameDay(a,b){ return dateKey(a) === dateKey(b); }
+function mondayOf(d){
+  const x = startOfDay(d);
+  const shift = (x.getDay()+6) % 7;
+  return addDays(x, -shift);
+}
+const fmtDay = new Intl.DateTimeFormat("nl-BE",{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+const fmtShort = new Intl.DateTimeFormat("nl-BE",{weekday:"short",day:"numeric",month:"short"});
+const fmtMonth = new Intl.DateTimeFormat("nl-BE",{month:"long",year:"numeric"});
+function esc(s){
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function uid(){
+  return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
+}
+
+/* Herhalingen uitvouwen voor een datumbereik (inclusief). */
+function occurrencesInRange(rangeStart, rangeEnd){
+  const out = [];
+  for(const ev of events){
+    const first = parseDate(ev.date);
+    if(!first) continue;
+    const repeat = ev.repeat || "none";
+    if(repeat === "none"){
+      if(first >= rangeStart && first <= rangeEnd) out.push({ev, date:first});
+      continue;
+    }
+    for(let i=0;i<2000;i++){
+      let d;
+      if(repeat === "daily") d = addDays(first, i);
+      else if(repeat === "weekly") d = addDays(first, i*7);
+      else if(repeat === "monthly") d = addMonthsClamped(first, i);
+      else if(repeat === "yearly") d = addMonthsClamped(first, i*12);
+      else break;
+      if(d > rangeEnd) break;
+      if(d >= rangeStart) out.push({ev, date:d});
+    }
+  }
+  out.sort((a,b) =>
+    dateKey(a.date).localeCompare(dateKey(b.date)) ||
+    (a.ev.allDay === b.ev.allDay ? String(a.ev.start||"").localeCompare(String(b.ev.start||"")) : a.ev.allDay ? -1 : 1) ||
+    String(a.ev.title).localeCompare(String(b.ev.title), "nl"));
+  return out;
+}
+function timeLabel(ev){
+  if(ev.allDay) return "Hele dag";
+  return ev.end ? `${ev.start}–${ev.end}` : (ev.start || "");
+}
+function eventButton(occ, withDate){
+  const ev = occ.ev;
+  const color = CATEGORIES[ev.category] || "#F8BBD0";
+  const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
+    .filter(Boolean).join(" · ");
+  return `<button type="button" class="event" data-edit="${esc(ev.id)}" style="--cat:${color}">
+    <strong>${esc(ev.title)}</strong>
+    <span class="meta">${esc(meta)}</span>
+    <span class="cat" style="--cat:${color}">${esc(ev.category || "Privé")}</span>
+  </button>`;
+}
+function eventListHTML(occs, emptyText, withDate){
+  if(!occs.length) return `<div class="empty">${esc(emptyText)}</div>`;
+  return `<div class="event-list">${occs.map(o => eventButton(o, withDate)).join("")}</div>`;
+}
+
+function applySettings(){
+  document.documentElement.dataset.theme = settings.theme === "dark" ? "dark" : "light";
+  document.documentElement.style.setProperty("--bg", settings.bg);
+  document.documentElement.style.setProperty("--border", settings.border);
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", settings.border);
+  $$("[data-theme-choice]").forEach(b =>
+    b.setAttribute("aria-pressed", String(b.dataset.themeChoice === settings.theme)));
+  renderSwatches();
+}
+function renderSwatches(){
+  const make = (el, choices, current, kind) => {
+    el.innerHTML = choices.map(c =>
+      `<button type="button" class="swatch" data-${kind}="${c}" style="background:${c}"
+        aria-label="${kind === "bg" ? "Achtergrond" : "Randkleur"} ${c}"
+        aria-pressed="${String(c === current)}"></button>`).join("");
+  };
+  make($("#bgSwatches"), BG_CHOICES, settings.bg, "bg");
+  make($("#borderSwatches"), BORDER_CHOICES, settings.border, "border");
+}
+
+function periodLabel(){
+  if(view === "month") return fmtMonth.format(cursor);
+  if(view === "day") return fmtDay.format(cursor);
+  const mon = mondayOf(cursor), sun = addDays(mon, 6);
+  return `${fmtShort.format(mon)} – ${fmtShort.format(sun)}`;
+}
+function renderCalendar(){
+  $("#periodTitle").textContent = periodLabel();
+  $$("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+  const box = $("#calendarView");
+  const today = startOfDay(new Date());
+
+  if(view === "month"){
+    const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+    const gridStart = mondayOf(first);
+    const gridEnd = addDays(gridStart, 41);
+    const occs = occurrencesInRange(gridStart, gridEnd);
+    const byDay = {};
+    for(const o of occs) (byDay[dateKey(o.date)] ||= []).push(o);
+    let html = `<div class="weekdays" aria-hidden="true">${["ma","di","wo","do","vr","za","zo"].map(d=>`<div>${d}</div>`).join("")}</div><div class="month-grid">`;
+    for(let i=0;i<42;i++){
+      const d = addDays(gridStart, i), key = dateKey(d), list = byDay[key] || [];
+      const cls = ["day-cell", d.getMonth()!==cursor.getMonth() ? "outside" : "",
+        sameDay(d,today) ? "today" : "", sameDay(d,selected) ? "selected" : ""].join(" ");
+      html += `<div class="${cls}">
+        <button type="button" class="day-num" data-select-day="${key}"
+          aria-label="${esc(fmtDay.format(d))}">${d.getDate()}</button>
+        ${list.slice(0,3).map(o => {
+          const color = CATEGORIES[o.ev.category] || "#F8BBD0";
+          const label = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
+          return `<button type="button" class="chip" data-edit="${esc(o.ev.id)}"
+            style="background:${color}" title="${esc(label)}">${esc(label)}</button>`;
+        }).join("")}
+        ${list.length > 3 ? `<div class="more">+${list.length-3} meer</div>` : ""}
+      </div>`;
+    }
+    box.innerHTML = html + "</div>";
+  } else if(view === "week"){
+    const mon = mondayOf(cursor);
+    const occs = occurrencesInRange(mon, addDays(mon,6));
+    let html = `<div class="week-grid">`;
+    for(let i=0;i<7;i++){
+      const d = addDays(mon,i);
+      const list = occs.filter(o => sameDay(o.date,d));
+      html += `<div class="week-day ${sameDay(d,today) ? "today" : ""}">
+        <h3><button type="button" class="day-num" data-select-day="${dateKey(d)}"
+          aria-label="${esc(fmtDay.format(d))}">${esc(fmtShort.format(d))}</button></h3>
+        ${eventListHTML(list, "Niets gepland", false)}
+      </div>`;
+    }
+    box.innerHTML = html + "</div>";
+  } else {
+    const list = occurrencesInRange(cursor, cursor);
+    box.innerHTML = `<h2>${esc(fmtDay.format(cursor))}</h2>` +
+      eventListHTML(list, "Niets gepland op deze dag. Voeg een afspraak toe met de knop bovenaan.", false);
+  }
+}
+function renderSelected(){
+  $("#selectedTitle").textContent = "Geselecteerde dag: " + fmtDay.format(selected);
+  const list = occurrencesInRange(selected, selected);
+  $("#selectedDay").innerHTML = eventListHTML(list, "Niets gepland op deze dag.", false) +
+    `<p style="margin:12px 0 0"><button type="button" class="btn small primary" data-add-on="${dateKey(selected)}">Afspraak op deze dag</button></p>`;
+}
+function renderUpcoming(){
+  const today = startOfDay(new Date());
+  const list = occurrencesInRange(today, addDays(today, 30)).slice(0, 8);
+  $("#upcoming").innerHTML = eventListHTML(
+    list, "Geen komende afspraken in de volgende 30 dagen.", true);
+}
+function renderSearch(){
+  const q = $("#searchInput").value.trim().toLowerCase();
+  const panel = $("#searchPanel");
+  if(!q){ panel.hidden = true; $("#searchResults").innerHTML = ""; return; }
+  const today = startOfDay(new Date());
+  const all = occurrencesInRange(addDays(today,-365), addDays(today,730));
+  const seen = new Set(), results = [];
+  for(const o of all){
+    const hay = [o.ev.title,o.ev.location,o.ev.notes,o.ev.category].join(" ").toLowerCase();
+    if(hay.includes(q) && !seen.has(o.ev.id + dateKey(o.date))){
+      seen.add(o.ev.id + dateKey(o.date));
+      results.push(o);
+      if(results.length >= 30) break;
+    }
+  }
+  panel.hidden = false;
+  $("#searchResults").innerHTML = eventListHTML(results, "Geen afspraken gevonden voor deze zoekopdracht.", true);
+}
+function renderTasks(){
+  const box = $("#taskList");
+  if(!tasks.length){
+    box.innerHTML = `<div class="empty">Nog geen taken. Voeg hierboven je eerste taak toe.</div>`;
+    return;
+  }
+  const sorted = [...tasks].sort((a,b) =>
+    (a.done - b.done) || String(a.date||"9999").localeCompare(String(b.date||"9999")));
+  box.innerHTML = sorted.map(t => `
+    <div class="task ${t.done ? "done" : ""}">
+      <input type="checkbox" data-task-toggle="${esc(t.id)}" ${t.done ? "checked" : ""}
+        aria-label="Taak afvinken: ${esc(t.title)}">
+      <div class="grow">
+        <div class="task-title">${esc(t.title)}</div>
+        ${t.date && parseDate(t.date) ? `<div class="muted">${esc(fmtShort.format(parseDate(t.date)))}</div>` : ""}
+      </div>
+      <button type="button" class="btn small danger" data-task-delete="${esc(t.id)}"
+        aria-label="Taak verwijderen: ${esc(t.title)}">Verwijder</button>
+    </div>`).join("");
+}
+function renderAll(){
+  applySettings();
+  renderCalendar();
+  renderSelected();
+  renderUpcoming();
+  renderSearch();
+  renderTasks();
+  updateNotifyStatus();
+}
+let toastTimer;
+function toast(msg){
+  const el = $("#toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
+}
+
+function fillCategories(){
+  $("#eventCategory").innerHTML = Object.keys(CATEGORIES)
+    .map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+}
+function syncTimeFields(){
+  const allDay = $("#eventAllDay").checked;
+  $("#timeFields").style.display = allDay ? "none" : "";
+  $("#eventStart").required = !allDay;
+}
+function openEventDialog(ev, presetDate){
+  fillCategories();
+  $("#dialogTitle").textContent = ev ? "Afspraak wijzigen" : "Nieuwe afspraak";
+  $("#eventId").value = ev ? ev.id : "";
+  $("#eventTitle").value = ev ? ev.title : "";
+  $("#eventDate").value = ev ? ev.date : (presetDate || dateKey(selected));
+  $("#eventCategory").value = ev && CATEGORIES[ev.category] ? ev.category : "Privé";
+  $("#eventAllDay").checked = ev ? !!ev.allDay : false;
+  $("#eventStart").value = ev && ev.start ? ev.start : "09:00";
+  $("#eventEnd").value = ev && ev.end ? ev.end : "10:00";
+  $("#eventRepeat").value = ev ? (ev.repeat || "none") : "none";
+  $("#eventReminder").value = ev && ev.reminder !== null && ev.reminder !== undefined ? String(ev.reminder) : "";
+  $("#eventLocation").value = ev ? (ev.location || "") : "";
+  $("#eventNotes").value = ev ? (ev.notes || "") : "";
+  $("#deleteEventBtn").hidden = !ev;
+  $("#repeatNote").hidden = !(ev && ev.repeat && ev.repeat !== "none");
+  syncTimeFields();
+  const dlg = $("#eventDialog");
+  if(!dlg.open) dlg.showModal();
+  $("#eventTitle").focus();
+}
+function closeDialog(){ const d = $("#eventDialog"); if(d.open) d.close(); }
+
+$("#eventAllDay").addEventListener("change", syncTimeFields);
+$("#cancelEventBtn").addEventListener("click", closeDialog);
+$("#newEventBtn").addEventListener("click", () => openEventDialog(null));
+$("#deleteEventBtn").addEventListener("click", () => {
+  const id = $("#eventId").value;
+  const ev = events.find(e => e.id === id);
+  if(!ev) return;
+  const msg = ev.repeat && ev.repeat !== "none"
+    ? `De volledige reeks “${ev.title}” verwijderen?`
+    : `“${ev.title}” verwijderen?`;
+  if(!confirm(msg)) return;
+  events = events.filter(e => e.id !== id);
+  save(KEYS.events, events);
+  closeDialog();
+  renderAll();
+  toast("Afspraak verwijderd.");
+});
+$("#eventForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const title = $("#eventTitle").value.trim();
+  const date = $("#eventDate").value;
+  if(!title || !parseDate(date)){ toast("Vul een titel en een geldige datum in."); return; }
+  const allDay = $("#eventAllDay").checked;
+  const start = allDay ? "" : $("#eventStart").value;
+  const end = allDay ? "" : $("#eventEnd").value;
+  if(!allDay && start && end && end <= start){
+    toast("De eindtijd moet na de begintijd liggen.");
+    return;
+  }
+  const reminderRaw = $("#eventReminder").value;
+  const data = {
+    title, date, allDay, start, end,
+    category: $("#eventCategory").value,
+    repeat: $("#eventRepeat").value,
+    reminder: reminderRaw === "" ? null : Number(reminderRaw),
+    location: $("#eventLocation").value.trim(),
+    notes: $("#eventNotes").value.trim()
+  };
+  const id = $("#eventId").value;
+  if(id){
+    const i = events.findIndex(ev => ev.id === id);
+    if(i >= 0) events[i] = Object.assign({}, events[i], data);
+    toast("Afspraak bewaard.");
+  }else{
+    events.push(Object.assign({id:uid()}, data));
+    toast("Afspraak toegevoegd.");
+  }
+  save(KEYS.events, events);
+  selected = parseDate(date);
+  cursor = parseDate(date);
+  closeDialog();
+  renderAll();
+  checkReminders();
+});
+
+document.addEventListener("click", (e) => {
+  const edit = e.target.closest("[data-edit]");
+  if(edit){
+    const ev = events.find(x => x.id === edit.dataset.edit);
+    if(ev) openEventDialog(ev);
+    return;
+  }
+  const day = e.target.closest("[data-select-day]");
+  if(day){
+    const d = parseDate(day.dataset.selectDay);
+    if(d){ selected = d; cursor = d; renderCalendar(); renderSelected(); }
+    return;
+  }
+  const add = e.target.closest("[data-add-on]");
+  if(add){ openEventDialog(null, add.dataset.addOn); return; }
+  const viewBtn = e.target.closest("[data-view]");
+  if(viewBtn){ view = viewBtn.dataset.view; renderCalendar(); return; }
+  const themeBtn = e.target.closest("[data-theme-choice]");
+  if(themeBtn){
+    settings.theme = themeBtn.dataset.themeChoice;
+    save(KEYS.settings, settings); applySettings(); return;
+  }
+  const bgBtn = e.target.closest("[data-bg]");
+  if(bgBtn){ settings.bg = bgBtn.dataset.bg; save(KEYS.settings, settings); applySettings(); return; }
+  const borderBtn = e.target.closest("[data-border]");
+  if(borderBtn){
+    settings.border = borderBtn.dataset.border;
+    save(KEYS.settings, settings); applySettings(); return;
+  }
+  const del = e.target.closest("[data-task-delete]");
+  if(del){
+    tasks = tasks.filter(t => t.id !== del.dataset.taskDelete);
+    save(KEYS.tasks, tasks); renderTasks(); toast("Taak verwijderd.");
+  }
+});
+document.addEventListener("change", (e) => {
+  const box = e.target.closest("[data-task-toggle]");
+  if(box){
+    const t = tasks.find(x => x.id === box.dataset.taskToggle);
+    if(t){ t.done = box.checked; save(KEYS.tasks, tasks); renderTasks(); }
+  }
+});
+$("#prevBtn").addEventListener("click", () => move(-1));
+$("#nextBtn").addEventListener("click", () => move(1));
+$("#todayBtn").addEventListener("click", () => {
+  cursor = startOfDay(new Date()); selected = startOfDay(new Date());
+  renderCalendar(); renderSelected();
+});
+function move(dir){
+  if(view === "month") cursor = addMonthsClamped(new Date(cursor.getFullYear(), cursor.getMonth(), 1), dir);
+  else if(view === "week") cursor = addDays(cursor, dir*7);
+  else cursor = addDays(cursor, dir);
+  selected = cursor;
+  renderCalendar(); renderSelected();
+}
+$("#searchInput").addEventListener("input", renderSearch);
+
+$("#taskForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const title = $("#taskTitle").value.trim();
+  if(!title){ toast("Vul eerst een taak in."); $("#taskTitle").focus(); return; }
+  tasks.push({id:uid(), title, date:$("#taskDate").value || "", done:false});
+  save(KEYS.tasks, tasks);
+  $("#taskTitle").value = ""; $("#taskDate").value = "";
+  renderTasks();
+  toast("Taak toegevoegd.");
+});
+
+/* Back-up export/import */
+$("#exportBtn").addEventListener("click", () => {
+  const backup = {
+    app:"SmartCalendar", version:1, exportedAt:new Date().toISOString(),
+    events, tasks, settings
+  };
+  const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `smartcalendar-backup-${dateKey(new Date())}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast("Back-up geëxporteerd.");
+});
+$("#importBtn").addEventListener("click", () => $("#importFile").click());
+$("#importFile").addEventListener("change", async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if(!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    if(!data || !Array.isArray(data.events) || !Array.isArray(data.tasks))
+      throw new Error("ongeldig");
+    const cleanEvents = data.events.filter(ev =>
+      ev && typeof ev.title === "string" && parseDate(ev.date));
+    const cleanTasks = data.tasks.filter(t => t && typeof t.title === "string");
+    if(!confirm(`Back-up importeren met ${cleanEvents.length} afspraken en ${cleanTasks.length} taken? Dit vervangt je huidige gegevens op dit toestel.`))
+      return;
+    events = cleanEvents.map(ev => Object.assign({id:uid()}, ev));
+    tasks = cleanTasks.map(t => Object.assign({id:uid(), done:false, date:""}, t));
+    if(data.settings && typeof data.settings === "object")
+      settings = Object.assign(settings, data.settings);
+    save(KEYS.events, events); save(KEYS.tasks, tasks); save(KEYS.settings, settings);
+    renderAll();
+    toast("Back-up geïmporteerd.");
+  }catch{
+    toast("Dit bestand is geen geldige SmartCalendar-back-up.");
+  }
+});
+
+/* Herinneringen zolang de app open is */
+function updateNotifyStatus(){
+  const el = $("#notifyStatus");
+  if(!("Notification" in window)){
+    el.textContent = "Deze browser ondersteunt geen meldingen. Herinneringen verschijnen dan alleen in de app.";
+    $("#notifyBtn").disabled = true;
+    return;
+  }
+  el.textContent = Notification.permission === "granted"
+    ? "Meldingen staan aan. Ze werken zolang de app open is."
+    : Notification.permission === "denied"
+      ? "Meldingen zijn geblokkeerd in de browserinstellingen."
+      : "Meldingen staan nog uit.";
+}
+$("#notifyBtn").addEventListener("click", async () => {
+  if(!("Notification" in window)) return;
+  const result = await Notification.requestPermission();
+  updateNotifyStatus();
+  toast(result === "granted" ? "Meldingen ingeschakeld." : "Meldingen niet ingeschakeld.");
+  checkReminders();
+});
+function occurrenceStart(occ){
+  const d = new Date(occ.date);
+  if(occ.ev.allDay || !occ.ev.start){ d.setHours(9,0,0,0); return d; }
+  const [h,m] = occ.ev.start.split(":").map(Number);
+  d.setHours(h || 0, m || 0, 0, 0);
+  return d;
+}
+function checkReminders(){
+  const now = new Date();
+  const today = startOfDay(now);
+  const occs = occurrencesInRange(addDays(today,-2), addDays(today,3));
+  let changed = false;
+  for(const occ of occs){
+    const ev = occ.ev;
+    if(ev.reminder === null || ev.reminder === undefined) continue;
+    const when = new Date(occurrenceStart(occ).getTime() - Number(ev.reminder)*60000);
+    const key = `${ev.id}|${dateKey(occ.date)}|${ev.reminder}`;
+    if(notified[key]) continue;
+    /* Alleen melden als het moment net bereikt is, geen oude meldingen bij openen. */
+    if(now >= when && now.getTime() - when.getTime() <= 90000){
+      const body = `${fmtShort.format(occ.date)} · ${timeLabel(ev)}${ev.location ? " · " + ev.location : ""}`;
+      if("Notification" in window && Notification.permission === "granted"){
+        try{ new Notification(ev.title, {body, icon:"icon.svg", tag:key}); }
+        catch{ toast(`${ev.title} — ${body}`); }
+      }else{
+        toast(`${ev.title} — ${body}`);
+      }
+      notified[key] = now.toISOString();
+      changed = true;
+    }
+  }
+  /* Oude meldingsmarkeringen opruimen */
+  for(const k of Object.keys(notified)){
+    if(now.getTime() - new Date(notified[k]).getTime() > 7*86400000){
+      delete notified[k]; changed = true;
+    }
+  }
+  if(changed) save(KEYS.notified, notified);
+}
+
+renderAll();
+checkReminders();
+setInterval(checkReminders, 30000);
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden){ renderUpcoming(); checkReminders(); }
+});
+if("serviceWorker" in navigator){
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
