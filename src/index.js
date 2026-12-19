@@ -169,8 +169,7 @@ async function handleCreateVault(request, env) {
     db
       .prepare(
         "DELETE FROM meta WHERE key IN ('setup_hash', 'setup_expires_at', 'setup_attempts')",
-      )
-      .bind(),
+      ),
   ]);
   return jsonResponse({ ok: true }, 201);
 }
@@ -285,6 +284,7 @@ async function handleApi(request, env) {
 
   if (pathname === "/api/health") {
     if (request.method !== "GET") return genericError(405);
+    await env.DB.prepare("SELECT 1 AS ok").first();
     return jsonResponse({ ok: true });
   }
   if (pathname === "/api/vault") {

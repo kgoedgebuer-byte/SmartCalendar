@@ -1339,7 +1339,7 @@ $("#confirmSetupBtn").addEventListener("click", async () => {
   }catch(err){
     toast(err && err.status === 403
       ? "De setupcode werd geweigerd. Kopieer ze exact uit de chat en probeer opnieuw."
-      : "De server was niet bereikbaar. Controleer je wifi of mobiele data en tik nogmaals op de groene knop.");
+      : `Starten lukte niet (fout ${err && err.status ? err.status : "netwerk"}). Tik nogmaals op de groene knop of vertel Speculoos deze foutcode.`);
   }finally{
     button.disabled = false;
   }
