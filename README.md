@@ -17,10 +17,17 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
     (jaarlijks is handig voor verjaardagen)
   - herinnering: op tijd, 15 minuten, 1 uur of 1 dag vooraf
 - Komende afspraken (volgende 30 dagen) en zoeken in afspraken
+- Belgische feestdagen als aparte alleen-lezen laag (inclusief Kerstavond
+  en Tweede kerstdag; beweeglijke dagen via paasberekening). Aan/uit via
+  *Instellingen & back-up → Belgische feestdagen tonen*. Feestdagen worden
+  niet als afspraken opgeslagen, niet gesynchroniseerd en geven geen
+  herinneringen; de aan/uit-voorkeur blijft per toestel.
 - Takenlijst met afvinken en optionele datum
 - Licht/donker-modus en keuze uit SmartShop-pastelkleuren voor achtergrond
   en rand/balk (per toestel)
 - Installeerbaar als app (PWA) en offline bruikbaar na het eerste bezoek
+- App-icoon: turquoise KGB-schild met kalender (`icon.svg`, pure vector,
+  dus scherp op elk formaat en als maskable icoon bruikbaar)
 - Back-up exporteren en importeren als JSON-bestand
 - Optionele synchronisatie van afspraken en taken tussen toestellen met een
   koppelcode (zie hieronder)

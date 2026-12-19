@@ -1,13 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SmartCalendar">
-  <rect width="512" height="512" rx="96" fill="#FCE4EC"/>
-  <rect x="72" y="96" width="368" height="344" rx="36" fill="#ffffff" stroke="#F48FB1" stroke-width="18"/>
-  <path d="M72 132a36 36 0 0 1 36-36h296a36 36 0 0 1 36 36v64H72z" fill="#F48FB1"/>
-  <rect x="140" y="64" width="28" height="72" rx="14" fill="#c2185b"/>
-  <rect x="344" y="64" width="28" height="72" rx="14" fill="#c2185b"/>
-  <circle cx="150" cy="262" r="24" fill="#BBDEFB"/>
-  <circle cx="256" cy="262" r="24" fill="#C8E6C9"/>
-  <circle cx="362" cy="262" r="24" fill="#FFE0B2"/>
-  <circle cx="150" cy="356" r="24" fill="#E1BEE7"/>
-  <circle cx="256" cy="356" r="24" fill="#F8BBD0"/>
-  <circle cx="362" cy="356" r="24" fill="#B2EBF2"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#0b6e8c"/>
+      <stop offset="0.55" stop-color="#1199b5"/>
+      <stop offset="1" stop-color="#2fd4c4"/>
+    </linearGradient>
+    <linearGradient id="shield" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#2fa8c4"/>
+      <stop offset="0.55" stop-color="#35c4c9"/>
+      <stop offset="1" stop-color="#7fe8dc"/>
+    </linearGradient>
+    <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f6f8"/>
+      <stop offset="0.45" stop-color="#aeb8c0"/>
+      <stop offset="0.72" stop-color="#e8edf0"/>
+      <stop offset="1" stop-color="#8d99a3"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <ellipse cx="256" cy="96" rx="300" ry="150" fill="#ffffff" opacity="0.10"/>
+  <path d="M256 58 C332 82 394 90 422 90 V252 C422 362 352 434 256 472 C160 434 90 362 90 252 V90 C118 90 180 82 256 58 Z"
+        fill="url(#shield)" stroke="url(#silver)" stroke-width="17" stroke-linejoin="round"/>
+  <path d="M256 82 C322 103 376 110 400 110 V250 C400 348 340 412 256 447 C172 412 112 348 112 250 V110 C136 110 190 103 256 82 Z"
+        fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="3"/>
+  <text x="256" y="212" text-anchor="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="116" font-weight="800"
+        letter-spacing="4" fill="#0d3b66">KGB</text>
+  <g stroke="#0d3b66" stroke-width="14" fill="none" stroke-linecap="round">
+    <rect x="178" y="258" width="156" height="132" rx="16"/>
+    <path d="M178 302 H334"/>
+  </g>
+  <rect x="206" y="236" width="17" height="44" rx="8.5" fill="#0d3b66"/>
+  <rect x="289" y="236" width="17" height="44" rx="8.5" fill="#0d3b66"/>
+  <g fill="#0d3b66">
+    <circle cx="212" cy="330" r="11"/>
+    <circle cx="256" cy="330" r="11"/>
+    <circle cx="300" cy="330" r="11"/>
+    <circle cx="212" cy="362" r="11"/>
+    <circle cx="256" cy="362" r="11"/>
+    <circle cx="300" cy="362" r="11"/>
+  </g>
 </svg>

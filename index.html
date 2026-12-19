@@ -7,17 +7,19 @@
 <meta name="theme-color" content="#F48FB1">
 <title>SmartCalendar</title>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
 :root{
   --bg:#FCE4EC; --border:#F48FB1; --card:#ffffff; --card-2:#fff7fa;
   --text:#212121; --muted:#5d4a52; --line:#e8c7d3; --focus:#7b1fa2;
   --shadow:0 2px 10px rgba(120,40,80,.14); --radius:16px;
+  --holiday:#FFECB3; --holiday-line:#FFA000; --holiday-text:#212121;
 }
 html[data-theme="dark"]{
   --card:#262027; --card-2:#2f2830; --text:#f7eef2; --muted:#d8c3cc;
   --line:#4a3a42; --focus:#f8bbd0; --shadow:0 2px 10px rgba(0,0,0,.45);
+  --holiday:#6d4c00; --holiday-line:#FFCA28; --holiday-text:#FFF8E1;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -95,6 +97,7 @@ h3{font-size:1rem;margin:0 0 8px}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:24px;
 }
 .more{font-size:.76rem;color:var(--muted);font-weight:700;padding:2px 4px}
+.chip.holiday-chip{background:var(--holiday);color:var(--holiday-text);border-left:4px solid var(--holiday-line);cursor:default}
 @media(max-width:560px){
   .day-cell{min-height:70px;padding:3px}
   .chip{font-size:.68rem;padding:2px 4px}
@@ -111,6 +114,8 @@ h3{font-size:1rem;margin:0 0 8px}
 .event strong{display:block}
 .event .meta{color:var(--muted);font-size:.9rem}
 .cat{display:inline-block;border-radius:999px;padding:1px 8px;color:#212121;font-size:.78rem;font-weight:800;background:var(--cat,#F8BBD0)}
+.event.holiday{border-left-color:var(--holiday-line);cursor:default}
+.event.holiday .cat{background:var(--holiday);color:var(--holiday-text)}
 .task-form{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
 .task{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card-2);margin-bottom:8px}
 .task input[type="checkbox"]{width:24px;height:24px;flex:0 0 auto;margin-top:2px;accent-color:#c2185b}
@@ -228,6 +233,7 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
         <div class="swatches" id="bgSwatches"></div>
         <h3>Rand- en balkkleur</h3>
         <div class="swatches" id="borderSwatches"></div>
+        <label class="checkline" style="margin:4px 0 12px"><input id="holidaysToggle" type="checkbox" checked> Belgische feestdagen tonen</label>
         <div class="actionrow">
           <button class="btn small" id="notifyBtn" type="button">Meldingen inschakelen</button>
         </div>
@@ -389,7 +395,7 @@ function save(key, value){
 }
 let events = load(KEYS.events, []);
 let tasks = load(KEYS.tasks, []);
-let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1"}, load(KEYS.settings, {}));
+let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true}, load(KEYS.settings, {}));
 let notified = load(KEYS.notified, {});
 if(!Array.isArray(events)) events = [];
 if(!Array.isArray(tasks)) tasks = [];
@@ -454,8 +460,60 @@ function uid(){
   return (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
 }
 
-/* Herhalingen uitvouwen voor een datumbereik (inclusief). */
-function occurrencesInRange(rangeStart, rangeEnd){
+/* Belgische feestdagen: alleen-lezen laag, wordt nooit opgeslagen of
+   gesynchroniseerd en geeft geen herinneringen. */
+function easterSunday(year){
+  /* Computus (anoniem Gregoriaans algoritme) */
+  const a = year % 19, b = Math.floor(year/100), c = year % 100;
+  const d = Math.floor(b/4), e = b % 4, f = Math.floor((b+8)/25);
+  const g = Math.floor((b-f+1)/3);
+  const h = (19*a + b - d - g + 15) % 30;
+  const i = Math.floor(c/4), k = c % 4;
+  const l = (32 + 2*e + 2*i - h - k) % 7;
+  const m = Math.floor((a + 11*h + 22*l)/451);
+  const month = Math.floor((h + l - 7*m + 114)/31);
+  const day = ((h + l - 7*m + 114) % 31) + 1;
+  return new Date(year, month-1, day);
+}
+function belgianHolidays(year){
+  const easter = easterSunday(year);
+  const fixed = (month, day, name) => ({name, date:new Date(year, month-1, day)});
+  return [
+    fixed(1, 1, "Nieuwjaar"),
+    {name:"Paasmaandag", date:addDays(easter, 1)},
+    fixed(5, 1, "Dag van de Arbeid"),
+    {name:"O.H. Hemelvaart", date:addDays(easter, 39)},
+    {name:"Pinkstermaandag", date:addDays(easter, 50)},
+    fixed(7, 21, "Nationale feestdag"),
+    fixed(8, 15, "O.L.V. Hemelvaart"),
+    fixed(11, 1, "Allerheiligen"),
+    fixed(11, 11, "Wapenstilstand"),
+    fixed(12, 24, "Kerstavond"),
+    fixed(12, 25, "Kerstmis"),
+    fixed(12, 26, "Tweede kerstdag")
+  ];
+}
+function holidaysInRange(rangeStart, rangeEnd){
+  if(settings.showHolidays === false) return [];
+  const out = [];
+  for(let year = rangeStart.getFullYear(); year <= rangeEnd.getFullYear(); year++){
+    for(const h of belgianHolidays(year)){
+      if(h.date >= rangeStart && h.date <= rangeEnd){
+        out.push({date:h.date, ev:{
+          id:"holiday-" + dateKey(h.date), title:h.name, allDay:true,
+          category:"Feestdag", holiday:true, location:"", notes:"",
+          reminder:null
+        }});
+      }
+    }
+  }
+  return out;
+}
+
+/* Herhalingen uitvouwen voor een datumbereik (inclusief).
+   Feestdagen alleen als includeHolidays waar is (weergaven/zoeken),
+   nooit voor herinneringen. */
+function occurrencesInRange(rangeStart, rangeEnd, includeHolidays){
   const out = [];
   for(const ev of events){
     const first = parseDate(ev.date);
@@ -476,9 +534,12 @@ function occurrencesInRange(rangeStart, rangeEnd){
       if(d >= rangeStart) out.push({ev, date:d});
     }
   }
+  if(includeHolidays) out.push(...holidaysInRange(rangeStart, rangeEnd));
+  const rank = (o) => o.ev.holiday ? 0 : o.ev.allDay ? 1 : 2;
   out.sort((a,b) =>
     dateKey(a.date).localeCompare(dateKey(b.date)) ||
-    (a.ev.allDay === b.ev.allDay ? String(a.ev.start||"").localeCompare(String(b.ev.start||"")) : a.ev.allDay ? -1 : 1) ||
+    rank(a) - rank(b) ||
+    String(a.ev.start||"").localeCompare(String(b.ev.start||"")) ||
     String(a.ev.title).localeCompare(String(b.ev.title), "nl"));
   return out;
 }
@@ -488,6 +549,15 @@ function timeLabel(ev){
 }
 function eventButton(occ, withDate){
   const ev = occ.ev;
+  if(ev.holiday){
+    const meta = [withDate ? fmtShort.format(occ.date) : "", "Hele dag"]
+      .filter(Boolean).join(" · ");
+    return `<div class="event holiday">
+      <strong>${esc(ev.title)}</strong>
+      <span class="meta">${esc(meta)}</span>
+      <span class="cat">Feestdag</span>
+    </div>`;
+  }
   const color = CATEGORIES[ev.category] || "#F8BBD0";
   const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
     .filter(Boolean).join(" · ");
@@ -509,6 +579,8 @@ function applySettings(){
   document.querySelector('meta[name="theme-color"]').setAttribute("content", settings.border);
   $$("[data-theme-choice]").forEach(b =>
     b.setAttribute("aria-pressed", String(b.dataset.themeChoice === settings.theme)));
+  const holidaysToggle = $("#holidaysToggle");
+  if(holidaysToggle) holidaysToggle.checked = settings.showHolidays !== false;
   renderSwatches();
 }
 function renderSwatches(){
@@ -538,7 +610,7 @@ function renderCalendar(){
     const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
     const gridStart = mondayOf(first);
     const gridEnd = addDays(gridStart, 41);
-    const occs = occurrencesInRange(gridStart, gridEnd);
+    const occs = occurrencesInRange(gridStart, gridEnd, true);
     const byDay = {};
     for(const o of occs) (byDay[dateKey(o.date)] ||= []).push(o);
     let html = `<div class="weekdays" aria-hidden="true">${["ma","di","wo","do","vr","za","zo"].map(d=>`<div>${d}</div>`).join("")}</div><div class="month-grid">`;
@@ -550,6 +622,8 @@ function renderCalendar(){
         <button type="button" class="day-num" data-select-day="${key}"
           aria-label="${esc(fmtDay.format(d))}">${d.getDate()}</button>
         ${list.slice(0,3).map(o => {
+          if(o.ev.holiday)
+            return `<span class="chip holiday-chip" title="Feestdag: ${esc(o.ev.title)}">${esc(o.ev.title)}</span>`;
           const color = CATEGORIES[o.ev.category] || "#F8BBD0";
           const label = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
           return `<button type="button" class="chip" data-edit="${esc(o.ev.id)}"
@@ -561,7 +635,7 @@ function renderCalendar(){
     box.innerHTML = html + "</div>";
   } else if(view === "week"){
     const mon = mondayOf(cursor);
-    const occs = occurrencesInRange(mon, addDays(mon,6));
+    const occs = occurrencesInRange(mon, addDays(mon,6), true);
     let html = `<div class="week-grid">`;
     for(let i=0;i<7;i++){
       const d = addDays(mon,i);
@@ -574,20 +648,20 @@ function renderCalendar(){
     }
     box.innerHTML = html + "</div>";
   } else {
-    const list = occurrencesInRange(cursor, cursor);
+    const list = occurrencesInRange(cursor, cursor, true);
     box.innerHTML = `<h2>${esc(fmtDay.format(cursor))}</h2>` +
       eventListHTML(list, "Niets gepland op deze dag. Voeg een afspraak toe met de knop bovenaan.", false);
   }
 }
 function renderSelected(){
   $("#selectedTitle").textContent = "Geselecteerde dag: " + fmtDay.format(selected);
-  const list = occurrencesInRange(selected, selected);
+  const list = occurrencesInRange(selected, selected, true);
   $("#selectedDay").innerHTML = eventListHTML(list, "Niets gepland op deze dag.", false) +
     `<p style="margin:12px 0 0"><button type="button" class="btn small primary" data-add-on="${dateKey(selected)}">Afspraak op deze dag</button></p>`;
 }
 function renderUpcoming(){
   const today = startOfDay(new Date());
-  const list = occurrencesInRange(today, addDays(today, 30)).slice(0, 8);
+  const list = occurrencesInRange(today, addDays(today, 30), true).slice(0, 8);
   $("#upcoming").innerHTML = eventListHTML(
     list, "Geen komende afspraken in de volgende 30 dagen.", true);
 }
@@ -596,7 +670,7 @@ function renderSearch(){
   const panel = $("#searchPanel");
   if(!q){ panel.hidden = true; $("#searchResults").innerHTML = ""; return; }
   const today = startOfDay(new Date());
-  const all = occurrencesInRange(addDays(today,-365), addDays(today,730));
+  const all = occurrencesInRange(addDays(today,-365), addDays(today,730), true);
   const seen = new Set(), results = [];
   for(const o of all){
     const hay = [o.ev.title,o.ev.location,o.ev.notes,o.ev.category].join(" ").toLowerCase();
@@ -807,6 +881,11 @@ function move(dir){
   renderCalendar(); renderSelected();
 }
 $("#searchInput").addEventListener("input", renderSearch);
+$("#holidaysToggle").addEventListener("change", (e) => {
+  settings.showHolidays = e.target.checked;
+  save(KEYS.settings, settings);
+  renderCalendar(); renderSelected(); renderUpcoming(); renderSearch();
+});
 
 $("#taskForm").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -828,7 +907,7 @@ $("#exportBtn").addEventListener("click", () => {
   const backup = {
     app:"SmartCalendar", version:1, exportedAt:new Date().toISOString(),
     events, tasks,
-    settings:{theme:settings.theme, bg:settings.bg, border:settings.border}
+    settings:{theme:settings.theme, bg:settings.bg, border:settings.border, showHolidays:settings.showHolidays !== false}
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
@@ -871,6 +950,8 @@ $("#importFile").addEventListener("change", async (e) => {
       for(const keyName of ["theme","bg","border"])
         if(typeof data.settings[keyName] === "string")
           settings[keyName] = data.settings[keyName];
+      if(typeof data.settings.showHolidays === "boolean")
+        settings.showHolidays = data.settings.showHolidays;
     }
     const newEventIds = new Set(events.map(ev => ev.id));
     const newTaskIds = new Set(tasks.map(t => t.id));
