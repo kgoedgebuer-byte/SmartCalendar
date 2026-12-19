@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v1";
+const CACHE = "smartcalendar-v2";
 const ASSETS = ["./", "index.html", "manifest.json", "icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -20,7 +20,10 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  // Synchronisatie-API nooit cachen: altijd rechtstreeks naar het netwerk.
+  if (url.pathname.startsWith("/api/")) return;
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
   event.respondWith(
     fetch(req)
       .then((res) => {

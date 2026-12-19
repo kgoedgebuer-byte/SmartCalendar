@@ -2,7 +2,8 @@
 
 Persoonlijke agenda-app (PWA) in de kleuren van SmartShop, bedoeld voor eigen
 gebruik op de OnePlus 13 en op desktop. Alles is gratis: geen account, geen
-abonnement, geen externe diensten en geen libraries van een CDN.
+abonnement en geen libraries van een CDN. Synchronisatie tussen toestellen is
+optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
 
 ## Functies
 
@@ -18,19 +19,81 @@ abonnement, geen externe diensten en geen libraries van een CDN.
 - Komende afspraken (volgende 30 dagen) en zoeken in afspraken
 - Takenlijst met afvinken en optionele datum
 - Licht/donker-modus en keuze uit SmartShop-pastelkleuren voor achtergrond
-  en rand/balk
+  en rand/balk (per toestel)
 - Installeerbaar als app (PWA) en offline bruikbaar na het eerste bezoek
 - Back-up exporteren en importeren als JSON-bestand
+- Optionele synchronisatie van afspraken en taken tussen toestellen met een
+  koppelcode (zie hieronder)
 
 ## Waar staan je gegevens?
 
-Alleen **lokaal in de browser van je toestel** (`localStorage`). Er is geen
-account, geen database en geen synchronisatie tussen toestellen. Dat betekent:
+Standaard alleen **lokaal in de browser van je toestel** (`localStorage`).
+Zonder synchronisatie betekent dat:
 
 - Wis je de browsergegevens, dan zijn je afspraken weg. **Exporteer daarom
   regelmatig een back-up** via *Instellingen & back-up* in de app.
-- Op een ander toestel begin je leeg, tenzij je daar je back-up importeert.
+- Op een ander toestel begin je leeg, tenzij je daar je back-up importeert
+  of synchronisatie koppelt.
 - Iedereen die de website opent, ziet alleen zijn eigen lokale gegevens.
+
+Een geëxporteerde back-up bevat **nooit** je koppelcode of
+synchronisatiesleutels.
+
+## Synchronisatie met koppelcode
+
+Synchronisatie zet je aan via *Instellingen & back-up → Synchronisatie*:
+
+1. **Nieuwe synchronisatie starten** (alleen de eerste keer, op één
+   toestel): vul de eenmalige setupcode in die de beheerder in de database
+   heeft gezet. De app maakt op je toestel een willekeurige koppelcode van
+   160 bits en toont die **één keer**. Bewaar de code veilig (bijvoorbeeld
+   in een wachtwoordmanager) en bevestig daarna pas het starten. Bestaande
+   lokale afspraken en taken worden geüpload.
+2. **Bestaande synchronisatie koppelen** (op elk extra toestel): voer
+   dezelfde koppelcode in. Lokale en gesynchroniseerde gegevens worden
+   samengevoegd; per afspraak/taak wint de nieuwste wijziging.
+3. **Nu synchroniseren** forceert een synchronisatie. Automatisch gebeurt
+   dat ook bij openen, bij terugkeer naar de app, zodra je weer online
+   bent, kort na elke wijziging en elke minuut zolang de app open is.
+4. **Ontkoppelen op dit toestel** verwijdert alleen de
+   synchronisatiesleutels op dat toestel. Je afspraken en taken blijven
+   lokaal staan.
+
+Alleen afspraken en taken synchroniseren. Kleuren, thema en andere
+voorkeuren blijven per toestel. Offline wijzigingen blijven in een lokale
+wachtrij staan en synchroniseren zodra er weer verbinding is.
+Verwijderingen synchroniseren mee via een verwijdermarkering (tombstone).
+
+### Privacy en versleuteling
+
+- De koppelcode zelf wordt **nooit verstuurd of op de server bewaard**.
+  De app leidt er met HKDF drie gescheiden waarden uit af: een vault-id,
+  een auth-secret en een AES-GCM-versleutelingssleutel.
+- Elke afspraak/taak wordt **op je toestel versleuteld** (AES-GCM) voordat
+  er iets wordt verstuurd. De server (Cloudflare D1) ziet alleen een id,
+  het type (afspraak/taak), het wijzigingstijdstip, een
+  verwijdermarkering en de versleutelde inhoud — geen titels, datums of
+  notities.
+- De server bewaart alleen een SHA-256-hash van het auth-secret.
+- Er is maximaal **één persoonlijke vault**. De eerste registratie kan
+  alleen met een eenmalige setupcode waarvan alleen de SHA-256-hash en
+  een vervaltijd in de database staan. Na 10 mislukte setuppogingen sluit
+  de setup; de beheerder kan dat in D1 resetten (zie hieronder).
+
+### Koppelcode kwijt?
+
+Zonder koppelcode kan niemand — ook de server niet — de versleutelde
+gegevens herstellen. Wat nog kan:
+
+- Op een toestel dat nog gekoppeld is, staat alles lokaal: exporteer daar
+  een back-up.
+- De beheerder kan de servervault resetten (vault en items verwijderen en
+  een nieuwe setupcode zetten, zie hieronder). Daarna start je opnieuw met
+  een nieuwe koppelcode en upload je vanaf een toestel met lokale gegevens
+  of een geïmporteerde back-up.
+
+Bewaar de koppelcode dus zorgvuldig en deel hem met niemand: wie de code
+heeft, kan de agenda op een ander toestel koppelen en lezen.
 
 ## Meldingen
 
@@ -38,14 +101,15 @@ Met de knop **Meldingen inschakelen** geef je de browser toestemming.
 Herinneringen worden gecontroleerd **terwijl de app open is** (ook op de
 achtergrond in een open tabblad). Betrouwbare meldingen terwijl de app
 volledig gesloten is, vragen later een backend met push-berichten; dat zit
-bewust nog niet in deze gratis, lokale versie.
+bewust nog niet in deze gratis versie.
 
 Een herhalende afspraak wijzig of verwijder je in deze versie altijd als
 volledige reeks, niet één losse keer.
 
 ## Lokaal testen
 
-Er is geen build-stap. Start een simpele webserver in deze map, bijvoorbeeld:
+Er is geen build-stap voor de app zelf. Start een simpele webserver in deze
+map, bijvoorbeeld:
 
 ```bash
 python3 -m http.server 8000
@@ -53,17 +117,27 @@ python3 -m http.server 8000
 
 Open daarna <http://localhost:8000>. Open `index.html` niet rechtstreeks als
 bestand (`file://`), want dan werken de service worker en installatie niet.
+De synchronisatie-API (`/api/*`) werkt lokaal alleen met Wrangler
+(`npx wrangler dev`), niet met de simpele webserver.
 
 ## Publiceren via Cloudflare (gratis)
 
-De app bestaat uit statische bestanden in de root van de repository:
-`index.html`, `manifest.json`, `service-worker.js`, `icon.svg`,
-`wrangler.jsonc` en `.assetsignore`.
+De Worker serveert de statische bestanden uit de root van de repository
+(`index.html`, `manifest.json`, `service-worker.js`, `icon.svg`) en draait
+daarnaast de kleine sync-API uit `src/index.js` voor `/api/*`.
+`wrangler.jsonc` regelt dat, inclusief de D1-binding `DB` naar de database
+`smartcalendar-sync`. `.assetsignore` zorgt dat onder meer deze README,
+`schema.sql`, `src/` en de Wrangler-config niet als publiek bestand worden
+meegeleverd.
 
-Cloudflare Workers serveert deze bestanden als *static assets*; er is geen
-Worker-code nodig. `wrangler.jsonc` wijst naar de root (`"directory": "./"`)
-en `.assetsignore` zorgt dat onder meer deze README en de Wrangler-config
-niet als publiek bestand worden meegeleverd.
+Gratis limieten waar dit ruim binnen blijft (persoonlijk gebruik):
+
+- Workers Free: 100.000 API-verzoeken per dag; statische bestanden zijn
+  gratis en onbeperkt.
+- D1 Free: 5 miljoen gelezen rijen en 100.000 geschreven rijen per dag,
+  5 GB opslag. Bij overschrijding stoppen queries tijdelijk met een
+  foutmelding; er ontstaan geen automatische kosten en de lokale app
+  blijft werken.
 
 Twee manieren om te publiceren:
 
@@ -75,8 +149,8 @@ Twee manieren om te publiceren:
    npx wrangler deploy
    ```
 
-   Elke push naar de repository publiceert dan automatisch de nieuwe versie.
-   Er is geen build-commando nodig.
+   Elke push naar de repository publiceert dan automatisch de nieuwe
+   versie. Er is geen build-commando nodig.
 
 2. **Handmatig met Wrangler:** installeer Node.js, log in met
    `npx wrangler login` en voer in deze map uit:
@@ -88,9 +162,49 @@ Twee manieren om te publiceren:
 Daarna open je de `workers.dev`-URL op je OnePlus en kies je in Chrome
 **Toevoegen aan startscherm** / **App installeren**.
 
+## Database-schema en eenmalige setup (beheerder)
+
+Pas `schema.sql` eenmalig toe op de D1-database `smartcalendar-sync`,
+bijvoorbeeld via het Cloudflare-dashboard (D1 → Console) of met Wrangler:
+
+```bash
+npx wrangler d1 execute smartcalendar-sync --remote --file=schema.sql
+```
+
+Zet daarna een eenmalige setupcode klaar. Kies zelf een lange, willekeurige
+code, bereken daarvan de SHA-256-hash (hex, kleine letters) en bewaar
+alleen die hash plus een vervaltijd (milliseconden sinds epoch) in `meta`:
+
+```sql
+INSERT INTO meta (key, value) VALUES
+  ('setup_hash', '<sha256-hex-van-de-setupcode>'),
+  ('setup_expires_at', '<vervaltijd-in-ms-sinds-epoch>')
+ON CONFLICT(key) DO UPDATE SET value = excluded.value;
+DELETE FROM meta WHERE key = 'setup_attempts';
+```
+
+De setupcode zelf hoort nergens in de repository of database te staan; geef
+hem alleen door aan de eigenaar, die hem één keer in de app invoert. Na een
+geslaagde registratie verwijdert de Worker de setupgegevens automatisch.
+
+Resetten (bijvoorbeeld na een lockout of een kwijtgeraakte koppelcode) kan
+de beheerder in D1:
+
+```sql
+-- Alleen lockout opheffen en nieuwe setupcode klaarzetten:
+DELETE FROM meta WHERE key = 'setup_attempts';
+-- plus de INSERT hierboven met een nieuwe hash/vervaltijd.
+
+-- Volledige reset (verwijdert de versleutelde servergegevens!):
+DELETE FROM items;
+DELETE FROM vaults;
+-- plus daarna een nieuwe setupcode klaarzetten zoals hierboven.
+```
+
 ## Beperkingen van deze versie
 
-- Geen synchronisatie, gezinsagenda, weerinformatie of AI-assistent
-  (mogelijke latere uitbreidingen).
+- Geen gezinsagenda, weerinformatie of AI-assistent (mogelijke latere
+  uitbreidingen).
 - Meldingen alleen terwijl de app open is (zie hierboven).
-- Gegevens alleen lokaal; back-ups maak je zelf met de exportknop.
+- Bij gelijktijdige wijzigingen van dezelfde afspraak op twee toestellen
+  wint de nieuwste wijziging als geheel; er is geen samenvoeging per veld.

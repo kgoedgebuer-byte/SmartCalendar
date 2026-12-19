@@ -1,8 +1,21 @@
 {
-  // SmartCalendar: alleen statische bestanden, geen Worker-code nodig.
+  // SmartCalendar: statische PWA + kleine sync-API in dezelfde Worker.
+  // Alles draait op de gratis Cloudflare-tier; geen betaalde add-ons.
   "name": "smartcalendar",
+  "main": "src/index.js",
   "compatibility_date": "2026-12-19",
   "assets": {
-    "directory": "./"
-  }
+    "directory": "./",
+    "binding": "ASSETS",
+    // Alleen API-verzoeken gaan eerst door de Worker-code;
+    // statische bestanden blijven gratis en onbeperkt geserveerd.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "smartcalendar-sync",
+      "database_id": "28413c5a-9692-4b66-9edc-e38eb3f27a6f"
+    }
+  ]
 }

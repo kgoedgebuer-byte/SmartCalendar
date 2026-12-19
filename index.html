@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="SmartCalendar: persoonlijke agenda, gratis en lokaal in je browser.">
+<meta name="description" content="SmartCalendar: persoonlijke agenda, gratis, lokaal en optioneel versleuteld gesynchroniseerd.">
 <meta name="theme-color" content="#F48FB1">
 <title>SmartCalendar</title>
 <link rel="manifest" href="manifest.json">
@@ -64,7 +64,7 @@ html[data-theme="dark"] .btn.danger{color:#ffcdd2}
 .icon-btn svg{width:20px;height:20px}
 .search{flex:1;min-width:200px}
 label{font-weight:700;display:block;margin-bottom:5px}
-input[type="search"],input[type="text"],input[type="date"],input[type="time"],select,textarea{
+input[type="search"],input[type="text"],input[type="password"],input[type="date"],input[type="time"],select,textarea{
   width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:12px;
   background:var(--card);padding:9px 11px;
 }
@@ -137,6 +137,9 @@ dialog::backdrop{background:rgba(30,10,20,.55)}
 }
 .toast[hidden]{display:none}
 footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18px}
+.sync-box{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--card-2);margin:10px 0}
+.sync-code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.05rem;font-weight:800;letter-spacing:.04em;word-break:break-all;background:var(--card);border:2px dashed var(--border);border-radius:12px;padding:12px;margin:10px 0;text-align:center}
+.sync-form{display:grid;gap:8px;margin:10px 0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 </style>
 </head>
@@ -147,7 +150,7 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
     <img class="logo" src="icon.svg" alt="">
     <div>
       <h1>SmartCalendar</h1>
-      <p class="tagline">Persoonlijke agenda · lokaal &amp; gratis</p>
+      <p class="tagline">Persoonlijke agenda · gratis &amp; versleuteld</p>
     </div>
     <div class="spacer"></div>
     <button class="btn primary" id="newEventBtn" type="button">+ Afspraak</button>
@@ -228,16 +231,59 @@ footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18p
           <button class="btn small" id="notifyBtn" type="button">Meldingen inschakelen</button>
         </div>
         <p class="muted" id="notifyStatus"></p>
+
+        <h3 style="margin-top:14px">Synchronisatie</h3>
+        <p class="muted" id="syncStatus" role="status">Status: uit</p>
+        <p class="muted" id="syncLast"></p>
+        <div class="actionrow">
+          <button class="btn small" id="startSyncBtn" type="button">Nieuwe synchronisatie starten</button>
+          <button class="btn small" id="linkSyncBtn" type="button">Bestaande synchronisatie koppelen</button>
+          <button class="btn small" id="syncNowBtn" type="button" hidden>Nu synchroniseren</button>
+          <button class="btn small danger" id="unlinkSyncBtn" type="button" hidden>Ontkoppelen op dit toestel</button>
+        </div>
+        <form class="sync-form" id="setupSyncForm" hidden>
+          <div>
+            <label for="setupCodeInput">Eenmalige setupcode</label>
+            <input id="setupCodeInput" type="password" autocomplete="off" placeholder="Setupcode van de beheerder">
+          </div>
+          <p class="muted">Hiermee maak je één keer een persoonlijke, versleutelde synchronisatie. Daarna heb je alleen je koppelcode nodig.</p>
+          <div class="actionrow">
+            <button class="btn small primary" type="submit">Koppelcode maken</button>
+            <button class="btn small" id="cancelSetupBtn" type="button">Annuleren</button>
+          </div>
+        </form>
+        <div class="sync-box" id="generatedCodeBox" hidden>
+          <strong>Bewaar deze koppelcode veilig</strong>
+          <p class="muted">Dit is de enige keer dat de code wordt getoond. Wie de code heeft, kan je agenda op een ander toestel koppelen. Raak je de code kwijt, dan kan de server je gegevens niet herstellen.</p>
+          <code class="sync-code" id="generatedCode"></code>
+          <div class="actionrow">
+            <button class="btn small" id="copyCodeBtn" type="button">Koppelcode kopiëren</button>
+            <button class="btn small primary" id="confirmSetupBtn" type="button">Code bewaard, synchronisatie starten</button>
+            <button class="btn small" id="cancelGeneratedBtn" type="button">Annuleren</button>
+          </div>
+        </div>
+        <form class="sync-form" id="linkSyncForm" hidden>
+          <div>
+            <label for="linkCodeInput">Koppelcode</label>
+            <input id="linkCodeInput" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SC1-XXXX-XXXX-…">
+          </div>
+          <p class="muted">Voer de koppelcode in die je bij het starten hebt bewaard. Afspraken en taken van dit toestel worden samengevoegd met de gesynchroniseerde gegevens.</p>
+          <div class="actionrow">
+            <button class="btn small primary" type="submit">Koppelen</button>
+            <button class="btn small" id="cancelLinkBtn" type="button">Annuleren</button>
+          </div>
+        </form>
+        <p class="muted">Alleen afspraken en taken synchroniseren, versleuteld op dit toestel. Kleuren en voorkeuren blijven per toestel.</p>
         <div class="actionrow">
           <button class="btn small" id="exportBtn" type="button">Back-up exporteren</button>
           <button class="btn small" id="importBtn" type="button">Back-up importeren</button>
           <input class="sr-only" id="importFile" type="file" accept="application/json,.json">
         </div>
-        <p class="muted">Je gegevens staan alleen in deze browser op dit toestel. Exporteer regelmatig een back-up.</p>
+        <p class="muted">Zonder synchronisatie staan je gegevens alleen in deze browser op dit toestel. Exporteer regelmatig een back-up; een back-up bevat nooit je koppelcode of synchronisatiesleutels.</p>
       </section>
     </aside>
   </div>
-  <footer>SmartCalendar werkt offline na het eerste bezoek. Geen account, geen synchronisatie, geen kosten.</footer>
+  <footer>SmartCalendar werkt offline na het eerste bezoek. Geen account en geen kosten; synchronisatie is optioneel en versleuteld.</footer>
 </main>
 
 <dialog id="eventDialog" aria-labelledby="dialogTitle">
@@ -323,7 +369,9 @@ const BG_CHOICES = ["#FCE4EC","#E1BEE7","#BBDEFB","#C8E6C9","#FFF9C4","#FFE0B2",
 const BORDER_CHOICES = ["#F48FB1","#CE93D8","#90CAF9","#A5D6A7","#FFF59D","#FFAB91","#80DEEA"];
 const KEYS = {
   events:"smartcalendar_events_v1", tasks:"smartcalendar_tasks_v1",
-  settings:"smartcalendar_settings_v1", notified:"smartcalendar_notified_v1"
+  settings:"smartcalendar_settings_v1", notified:"smartcalendar_notified_v1",
+  tombstones:"smartcalendar_tombstones_v1", dirty:"smartcalendar_dirty_v1",
+  sync:"smartcalendar_sync_v1"
 };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -344,6 +392,27 @@ let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1"}, lo
 let notified = load(KEYS.notified, {});
 if(!Array.isArray(events)) events = [];
 if(!Array.isArray(tasks)) tasks = [];
+let tombstones = load(KEYS.tombstones, []);
+let dirtyQueue = load(KEYS.dirty, []);
+let syncConfig = load(KEYS.sync, null);
+if(!Array.isArray(tombstones)) tombstones = [];
+if(!Array.isArray(dirtyQueue)) dirtyQueue = [];
+if(!syncConfig || typeof syncConfig !== "object" ||
+   typeof syncConfig.vaultId !== "string" ||
+   typeof syncConfig.authSecret !== "string" ||
+   typeof syncConfig.encKey !== "string") syncConfig = null;
+if(syncConfig){
+  syncConfig.lastSeq = Number.isInteger(syncConfig.lastSeq) && syncConfig.lastSeq >= 0 ? syncConfig.lastSeq : 0;
+  syncConfig.lastSyncAt = Number.isFinite(syncConfig.lastSyncAt) ? syncConfig.lastSyncAt : 0;
+}
+/* Migratie: bestaande lokale items krijgen een heel oude updatedAt, zodat
+   een al gesynchroniseerde versie op een ander toestel altijd wint bij het
+   koppelen. Bij een nieuwe synchronisatie worden ze gewoon geüpload. */
+let migrated = false;
+for(const item of [...events, ...tasks]){
+  if(item && !Number.isFinite(item.updatedAt)){ item.updatedAt = 1; migrated = true; }
+}
+if(migrated){ save(KEYS.events, events); save(KEYS.tasks, tasks); }
 
 let view = "month";
 let cursor = startOfDay(new Date());
@@ -567,6 +636,7 @@ function renderAll(){
   renderSearch();
   renderTasks();
   updateNotifyStatus();
+  updateSyncUI();
 }
 let toastTimer;
 function toast(msg){
@@ -621,7 +691,9 @@ $("#deleteEventBtn").addEventListener("click", () => {
     : `“${ev.title}” verwijderen?`;
   if(!confirm(msg)) return;
   events = events.filter(e => e.id !== id);
+  recordTombstone("event", id, nextUpdatedAt(ev.updatedAt));
   save(KEYS.events, events);
+  markDirty("event", id);
   closeDialog();
   renderAll();
   toast("Afspraak verwijderd.");
@@ -648,15 +720,20 @@ $("#eventForm").addEventListener("submit", (e) => {
     notes: $("#eventNotes").value.trim()
   };
   const id = $("#eventId").value;
+  let savedId = id;
   if(id){
     const i = events.findIndex(ev => ev.id === id);
-    if(i >= 0) events[i] = Object.assign({}, events[i], data);
+    if(i >= 0) events[i] = Object.assign({}, events[i], data,
+      {updatedAt: nextUpdatedAt(events[i].updatedAt)});
     toast("Afspraak bewaard.");
   }else{
-    events.push(Object.assign({id:uid()}, data));
+    savedId = uid();
+    events.push(Object.assign({id:savedId, updatedAt: nextUpdatedAt(0)}, data));
     toast("Afspraak toegevoegd.");
   }
+  removeTombstone("event", savedId);
   save(KEYS.events, events);
+  markDirty("event", savedId);
   selected = parseDate(date);
   cursor = parseDate(date);
   closeDialog();
@@ -695,7 +772,12 @@ document.addEventListener("click", (e) => {
   }
   const del = e.target.closest("[data-task-delete]");
   if(del){
+    const task = tasks.find(t => t.id === del.dataset.taskDelete);
     tasks = tasks.filter(t => t.id !== del.dataset.taskDelete);
+    if(task){
+      recordTombstone("task", task.id, nextUpdatedAt(task.updatedAt));
+      markDirty("task", task.id);
+    }
     save(KEYS.tasks, tasks); renderTasks(); toast("Taak verwijderd.");
   }
 });
@@ -703,7 +785,11 @@ document.addEventListener("change", (e) => {
   const box = e.target.closest("[data-task-toggle]");
   if(box){
     const t = tasks.find(x => x.id === box.dataset.taskToggle);
-    if(t){ t.done = box.checked; save(KEYS.tasks, tasks); renderTasks(); }
+    if(t){
+      t.done = box.checked;
+      t.updatedAt = nextUpdatedAt(t.updatedAt);
+      save(KEYS.tasks, tasks); renderTasks(); markDirty("task", t.id);
+    }
   }
 });
 $("#prevBtn").addEventListener("click", () => move(-1));
@@ -725,8 +811,12 @@ $("#taskForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const title = $("#taskTitle").value.trim();
   if(!title){ toast("Vul eerst een taak in."); $("#taskTitle").focus(); return; }
-  tasks.push({id:uid(), title, date:$("#taskDate").value || "", done:false});
+  const task = {id:uid(), title, date:$("#taskDate").value || "", done:false,
+    updatedAt: nextUpdatedAt(0)};
+  tasks.push(task);
+  removeTombstone("task", task.id);
   save(KEYS.tasks, tasks);
+  markDirty("task", task.id);
   $("#taskTitle").value = ""; $("#taskDate").value = "";
   renderTasks();
   toast("Taak toegevoegd.");
@@ -736,7 +826,8 @@ $("#taskForm").addEventListener("submit", (e) => {
 $("#exportBtn").addEventListener("click", () => {
   const backup = {
     app:"SmartCalendar", version:1, exportedAt:new Date().toISOString(),
-    events, tasks, settings
+    events, tasks,
+    settings:{theme:settings.theme, bg:settings.bg, border:settings.border}
   };
   const blob = new Blob([JSON.stringify(backup, null, 2)], {type:"application/json"});
   const a = document.createElement("a");
@@ -762,17 +853,548 @@ $("#importFile").addEventListener("change", async (e) => {
     const cleanTasks = data.tasks.filter(t => t && typeof t.title === "string");
     if(!confirm(`Back-up importeren met ${cleanEvents.length} afspraken en ${cleanTasks.length} taken? Dit vervangt je huidige gegevens op dit toestel.`))
       return;
-    events = cleanEvents.map(ev => Object.assign({id:uid()}, ev));
-    tasks = cleanTasks.map(t => Object.assign({id:uid(), done:false, date:""}, t));
-    if(data.settings && typeof data.settings === "object")
-      settings = Object.assign(settings, data.settings);
+    const oldEventIds = new Set(events.map(ev => ev.id));
+    const oldTaskIds = new Set(tasks.map(t => t.id));
+    const importStamp = nextUpdatedAt(0);
+    events = cleanEvents.map(ev => {
+      const clean = cleanEventData(ev);
+      clean.updatedAt = importStamp;
+      return clean;
+    });
+    tasks = cleanTasks.map(t => {
+      const clean = cleanTaskData(t);
+      clean.updatedAt = importStamp;
+      return clean;
+    });
+    if(data.settings && typeof data.settings === "object"){
+      for(const keyName of ["theme","bg","border"])
+        if(typeof data.settings[keyName] === "string")
+          settings[keyName] = data.settings[keyName];
+    }
+    const newEventIds = new Set(events.map(ev => ev.id));
+    const newTaskIds = new Set(tasks.map(t => t.id));
+    for(const id of oldEventIds)
+      if(!newEventIds.has(id)) recordTombstone("event", id, importStamp);
+    for(const id of oldTaskIds)
+      if(!newTaskIds.has(id)) recordTombstone("task", id, importStamp);
+    for(const ev of events){ removeTombstone("event", ev.id); markDirty("event", ev.id, false); }
+    for(const t of tasks){ removeTombstone("task", t.id); markDirty("task", t.id, false); }
+    for(const stone of tombstones) markDirty(stone.type, stone.id, false);
     save(KEYS.events, events); save(KEYS.tasks, tasks); save(KEYS.settings, settings);
+    scheduleSync(300);
     renderAll();
     toast("Back-up geïmporteerd.");
   }catch{
     toast("Dit bestand is geen geldige SmartCalendar-back-up.");
   }
 });
+
+/* ================= Synchronisatie met koppelcode =================
+   De koppelcode (160 bits willekeur) wordt nooit verstuurd of bewaard.
+   Er worden drie gescheiden sleutels uit afgeleid met HKDF:
+   vault-id, auth-secret en de AES-GCM-versleutelingssleutel.
+   Alleen die afgeleide waarden staan lokaal op dit toestel. */
+
+/* SYNC-CRYPTO-START */
+const PAIRING_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford base32
+function encodePairingCode(bytes){
+  let bits = 0, value = 0, out = "";
+  for(const byte of bytes){
+    value = (value << 8) | byte;
+    bits += 8;
+    while(bits >= 5){
+      out += PAIRING_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if(bits > 0) out += PAIRING_ALPHABET[(value << (5 - bits)) & 31];
+  return "SC1-" + (out.match(/.{1,4}/g) || []).join("-");
+}
+function decodePairingCode(text){
+  const cleaned = String(text || "").toUpperCase()
+    .replace(/^SC1-?/, "").replace(/[\s-]/g, "")
+    .replace(/O/g, "0").replace(/[IL]/g, "1");
+  if(cleaned.length !== 32) return null;
+  const bytes = new Uint8Array(20);
+  let bits = 0, value = 0, pos = 0;
+  for(const ch of cleaned){
+    const idx = PAIRING_ALPHABET.indexOf(ch);
+    if(idx < 0) return null;
+    value = (value << 5) | idx;
+    bits += 5;
+    if(bits >= 8){
+      bytes[pos++] = (value >>> (bits - 8)) & 255;
+      bits -= 8;
+    }
+  }
+  return pos === 20 ? bytes : null;
+}
+function bytesToHex(bytes){
+  return [...bytes].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function bytesToB64Url(bytes){
+  let bin = "";
+  for(const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function b64UrlToBytes(text){
+  const b64 = String(text).replace(/-/g, "+").replace(/_/g, "/");
+  const padded = b64 + "=".repeat((4 - b64.length % 4) % 4);
+  const bin = atob(padded);
+  return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+async function sha256HexClient(text){
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return bytesToHex(new Uint8Array(digest));
+}
+async function deriveSyncKeys(codeBytes){
+  const baseKey = await crypto.subtle.importKey("raw", codeBytes, "HKDF", false, ["deriveBits"]);
+  const salt = new TextEncoder().encode("SmartCalendar sync v1");
+  async function derive(info){
+    const bits = await crypto.subtle.deriveBits(
+      {name:"HKDF", hash:"SHA-256", salt, info:new TextEncoder().encode(info)},
+      baseKey, 256);
+    return new Uint8Array(bits);
+  }
+  const vaultId = bytesToHex(await derive("smartcalendar/v1/vault-id"));
+  const authSecret = bytesToHex(await derive("smartcalendar/v1/auth-secret"));
+  const encKeyBytes = await derive("smartcalendar/v1/encryption-key");
+  return {
+    vaultId,
+    authSecret,
+    authHash: await sha256HexClient(authSecret),
+    encKey: bytesToB64Url(encKeyBytes)
+  };
+}
+function syncAad(vaultId, type, id, updatedAt, deleted){
+  return new TextEncoder().encode(
+    `${vaultId}:${type}:${id}:${updatedAt}:${deleted ? 1 : 0}`);
+}
+async function importSyncKey(encKeyB64Url){
+  return crypto.subtle.importKey(
+    "raw", b64UrlToBytes(encKeyB64Url), {name:"AES-GCM"}, false,
+    ["encrypt", "decrypt"]);
+}
+async function encryptSyncPayload(cryptoKey, vaultId, meta, plainObject){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt(
+    {name:"AES-GCM", iv, additionalData:syncAad(vaultId, meta.type, meta.id, meta.updatedAt, meta.deleted)},
+    cryptoKey,
+    new TextEncoder().encode(JSON.stringify(plainObject)));
+  return `v1.${bytesToB64Url(iv)}.${bytesToB64Url(new Uint8Array(cipher))}`;
+}
+async function decryptSyncPayload(cryptoKey, vaultId, item){
+  const parts = String(item.payload || "").split(".");
+  if(parts.length !== 3 || parts[0] !== "v1") throw new Error("payload");
+  const plain = await crypto.subtle.decrypt(
+    {name:"AES-GCM", iv:b64UrlToBytes(parts[1]),
+     additionalData:syncAad(vaultId, item.type, item.id, item.updated_at, item.deleted)},
+    cryptoKey, b64UrlToBytes(parts[2]));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+/* SYNC-CRYPTO-END */
+
+function nextUpdatedAt(previous){
+  return Math.max(Date.now(), (Number.isFinite(previous) ? previous : 0) + 1);
+}
+function recordTombstone(type, id, updatedAt){
+  const existing = tombstones.find(t => t.type === type && t.id === id);
+  if(existing) existing.updatedAt = Math.max(existing.updatedAt || 0, updatedAt);
+  else tombstones.push({type, id, updatedAt});
+  save(KEYS.tombstones, tombstones);
+}
+function removeTombstone(type, id){
+  const before = tombstones.length;
+  tombstones = tombstones.filter(t => !(t.type === type && t.id === id));
+  if(tombstones.length !== before) save(KEYS.tombstones, tombstones);
+}
+function markDirty(type, id, schedule = true){
+  if(!dirtyQueue.some(d => d.type === type && d.id === id)){
+    dirtyQueue.push({type, id});
+    save(KEYS.dirty, dirtyQueue);
+  }
+  updateSyncUI();
+  if(schedule) scheduleSync();
+}
+function clearDirty(type, id){
+  const before = dirtyQueue.length;
+  dirtyQueue = dirtyQueue.filter(d => !(d.type === type && d.id === id));
+  if(dirtyQueue.length !== before) save(KEYS.dirty, dirtyQueue);
+}
+function localItem(type, id){
+  return (type === "event" ? events : tasks).find(item => item.id === id) || null;
+}
+function localUpdatedAt(type, id){
+  const item = localItem(type, id);
+  if(item) return Number.isFinite(item.updatedAt) ? item.updatedAt : 0;
+  const stone = tombstones.find(t => t.type === type && t.id === id);
+  return stone && Number.isFinite(stone.updatedAt) ? stone.updatedAt : 0;
+}
+function cleanEventData(ev){
+  const timeOk = (v) => typeof v === "string" && /^\d{2}:\d{2}$/.test(v) ? v : "";
+  return {
+    id: typeof ev.id === "string" && ev.id ? ev.id.slice(0, 128) : uid(),
+    title: String(ev.title || "").slice(0, 160),
+    date: parseDate(ev.date) ? ev.date : dateKey(new Date()),
+    allDay: !!ev.allDay,
+    start: ev.allDay ? "" : timeOk(ev.start),
+    end: ev.allDay ? "" : timeOk(ev.end),
+    category: CATEGORIES[ev.category] ? ev.category : "Privé",
+    repeat: ["none","daily","weekly","monthly","yearly"].includes(ev.repeat) ? ev.repeat : "none",
+    reminder: [0,15,60,1440].includes(ev.reminder) ? ev.reminder : null,
+    location: String(ev.location || "").slice(0, 160),
+    notes: String(ev.notes || "").slice(0, 2000),
+    updatedAt: Number.isFinite(ev.updatedAt) ? ev.updatedAt : 1
+  };
+}
+function cleanTaskData(task){
+  return {
+    id: typeof task.id === "string" && task.id ? task.id.slice(0, 128) : uid(),
+    title: String(task.title || "").slice(0, 160),
+    date: parseDate(task.date) ? task.date : "",
+    done: !!task.done,
+    updatedAt: Number.isFinite(task.updatedAt) ? task.updatedAt : 1
+  };
+}
+
+let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
+let syncMessage = "";
+let syncing = false;
+let syncAgain = false;
+let syncTimer = null;
+let pendingSetup = null;
+
+function saveSyncConfig(){
+  if(syncConfig) save(KEYS.sync, syncConfig);
+}
+function updateSyncUI(){
+  const statusEl = $("#syncStatus");
+  if(!statusEl) return;
+  const labels = {
+    off:"uit", connected:"verbonden", offline:"offline",
+    error:"fout", syncing:"synchroniseren…"
+  };
+  let text = `Status: ${labels[syncState] || syncState}`;
+  if(syncConfig && dirtyQueue.length)
+    text += ` · ${dirtyQueue.length} wijziging${dirtyQueue.length === 1 ? "" : "en"} wacht${dirtyQueue.length === 1 ? "" : "en"}`;
+  if(syncMessage) text += ` · ${syncMessage}`;
+  statusEl.textContent = text;
+  $("#syncLast").textContent = syncConfig && syncConfig.lastSyncAt
+    ? `Laatste synchronisatie: ${new Date(syncConfig.lastSyncAt).toLocaleString("nl-BE")}`
+    : "";
+  $("#startSyncBtn").hidden = !!syncConfig;
+  $("#linkSyncBtn").hidden = !!syncConfig;
+  $("#syncNowBtn").hidden = !syncConfig;
+  $("#unlinkSyncBtn").hidden = !syncConfig;
+  $("#syncNowBtn").disabled = syncing;
+}
+function scheduleSync(delay = 800){
+  if(!syncConfig) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { syncNow(false); }, delay);
+}
+async function syncFetch(path, options = {}, config = syncConfig){
+  const headers = Object.assign({}, options.headers || {});
+  if(config){
+    headers["X-Vault-Id"] = config.vaultId;
+    headers["Authorization"] = `Bearer ${config.authSecret}`;
+  }
+  if(options.body) headers["Content-Type"] = "application/json";
+  const res = await fetch(path, Object.assign({}, options, {headers, cache:"no-store"}));
+  let data = null;
+  try{ data = await res.json(); }catch{ /* geen JSON */ }
+  if(!res.ok || !data || data.ok !== true){
+    const err = new Error("sync request failed");
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+async function applyServerItem(item, cryptoKey){
+  if(localUpdatedAt(item.type, item.id) > item.updated_at){
+    markDirty(item.type, item.id, false);
+    return false;
+  }
+  const plain = await decryptSyncPayload(cryptoKey, syncConfig.vaultId, item);
+  if(!plain || plain.id !== item.id || plain.type !== item.type ||
+     plain.updatedAt !== item.updated_at || !!plain.deleted !== !!item.deleted)
+    throw new Error("payload mismatch");
+  /* Tijdens het ontsleutelen kan lokaal iets nieuwers zijn gemaakt. */
+  if(localUpdatedAt(item.type, item.id) > item.updated_at){
+    markDirty(item.type, item.id, false);
+    return false;
+  }
+  if(item.deleted){
+    if(item.type === "event") events = events.filter(ev => ev.id !== item.id);
+    else tasks = tasks.filter(t => t.id !== item.id);
+    recordTombstone(item.type, item.id, item.updated_at);
+  }else{
+    const clean = item.type === "event" ? cleanEventData(plain.data || {}) : cleanTaskData(plain.data || {});
+    clean.id = item.id;
+    clean.updatedAt = item.updated_at;
+    const list = item.type === "event" ? events : tasks;
+    const index = list.findIndex(entry => entry.id === item.id);
+    if(index >= 0) list[index] = clean;
+    else list.push(clean);
+    removeTombstone(item.type, item.id);
+  }
+  clearDirty(item.type, item.id);
+  save(KEYS.events, events);
+  save(KEYS.tasks, tasks);
+  return true;
+}
+async function pushDirty(cryptoKey){
+  while(dirtyQueue.length){
+    const batch = dirtyQueue.slice(0, 100);
+    const mutations = [];
+    for(const entry of batch){
+      const item = localItem(entry.type, entry.id);
+      const stone = tombstones.find(t => t.type === entry.type && t.id === entry.id);
+      if(!item && !stone){ clearDirty(entry.type, entry.id); continue; }
+      const deleted = !item;
+      const updatedAt = deleted ? stone.updatedAt : item.updatedAt;
+      const meta = {type:entry.type, id:entry.id, updatedAt, deleted};
+      const payload = await encryptSyncPayload(cryptoKey, syncConfig.vaultId, meta, {
+        id:entry.id, type:entry.type, updatedAt, deleted,
+        data: deleted ? null : item
+      });
+      if(payload.length > 65536){
+        const err = new Error("item too large");
+        err.code = "too_large";
+        throw err;
+      }
+      mutations.push({
+        id:entry.id, type:entry.type, updated_at:updatedAt, deleted, payload
+      });
+    }
+    if(!mutations.length) continue;
+    const result = await syncFetch("/api/sync", {
+      method:"POST", body:JSON.stringify({mutations})
+    });
+    for(const accepted of result.accepted || []){
+      const entry = batch.find(d => d.id === accepted.id);
+      if(entry && localUpdatedAt(entry.type, entry.id) <= accepted.updated_at)
+        clearDirty(entry.type, entry.id);
+    }
+    for(const conflict of result.conflicts || [])
+      await applyServerItem(conflict, cryptoKey);
+    if(!(result.accepted || []).length && !(result.conflicts || []).length)
+      throw new Error("sync made no progress");
+  }
+}
+async function pullChanges(cryptoKey){
+  for(;;){
+    const result = await syncFetch(`/api/sync?since=${syncConfig.lastSeq}`);
+    for(const item of result.items || [])
+      await applyServerItem(item, cryptoKey);
+    syncConfig.lastSeq = result.next_since;
+    saveSyncConfig();
+    if(!result.has_more) break;
+  }
+}
+async function syncNow(manual = false){
+  if(!syncConfig){ updateSyncUI(); return false; }
+  if(syncing){ syncAgain = true; return false; }
+  if(!navigator.onLine){
+    syncState = "offline";
+    syncMessage = "wijzigingen blijven lokaal bewaard";
+    updateSyncUI();
+    if(manual) toast("Je bent offline. Synchroniseren gebeurt zodra er weer verbinding is.");
+    return false;
+  }
+  syncing = true;
+  syncState = "syncing";
+  syncMessage = "";
+  updateSyncUI();
+  try{
+    const cryptoKey = await importSyncKey(syncConfig.encKey);
+    for(let round = 0; round < 4; round++){
+      await pushDirty(cryptoKey);
+      await pullChanges(cryptoKey);
+      if(!dirtyQueue.length) break;
+    }
+    syncConfig.lastSyncAt = Date.now();
+    saveSyncConfig();
+    syncState = "connected";
+    syncMessage = "";
+    renderAll();
+    checkReminders();
+    if(manual) toast("Gesynchroniseerd.");
+    if(dirtyQueue.length) scheduleSync(500);
+    return true;
+  }catch(err){
+    syncState = navigator.onLine ? "error" : "offline";
+    syncMessage = err && err.status === 401
+      ? "koppelcode wordt niet geaccepteerd"
+      : err && err.code === "too_large"
+        ? "een item is te groot om te synchroniseren"
+        : "probeer het later opnieuw";
+    if(manual) toast("Synchroniseren lukte niet. Je gegevens blijven lokaal bewaard.");
+    return false;
+  }finally{
+    syncing = false;
+    updateSyncUI();
+    if(syncAgain){
+      syncAgain = false;
+      scheduleSync(300);
+    }
+  }
+}
+function markAllLocalDirty(){
+  for(const ev of events) markDirty("event", ev.id, false);
+  for(const task of tasks) markDirty("task", task.id, false);
+  for(const stone of tombstones) markDirty(stone.type, stone.id, false);
+}
+function hideSyncForms(){
+  $("#setupSyncForm").hidden = true;
+  $("#linkSyncForm").hidden = true;
+  $("#generatedCodeBox").hidden = true;
+}
+
+$("#startSyncBtn").addEventListener("click", () => {
+  hideSyncForms();
+  $("#setupSyncForm").hidden = false;
+  $("#setupCodeInput").focus();
+});
+$("#linkSyncBtn").addEventListener("click", () => {
+  hideSyncForms();
+  $("#linkSyncForm").hidden = false;
+  $("#linkCodeInput").focus();
+});
+$("#cancelSetupBtn").addEventListener("click", () => {
+  hideSyncForms();
+  $("#setupCodeInput").value = "";
+});
+$("#cancelLinkBtn").addEventListener("click", () => {
+  hideSyncForms();
+  $("#linkCodeInput").value = "";
+});
+$("#cancelGeneratedBtn").addEventListener("click", () => {
+  pendingSetup = null;
+  hideSyncForms();
+  $("#setupCodeInput").value = "";
+  $("#generatedCode").textContent = "";
+});
+$("#setupSyncForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const setupCode = $("#setupCodeInput").value.trim();
+  if(setupCode.length < 8){
+    toast("Vul de eenmalige setupcode in.");
+    return;
+  }
+  const codeBytes = crypto.getRandomValues(new Uint8Array(20)); // 160 bits
+  const code = encodePairingCode(codeBytes);
+  const derived = await deriveSyncKeys(codeBytes);
+  pendingSetup = {setupCode, code, derived};
+  $("#generatedCode").textContent = code;
+  $("#setupSyncForm").hidden = true;
+  $("#generatedCodeBox").hidden = false;
+  $("#copyCodeBtn").focus();
+});
+$("#copyCodeBtn").addEventListener("click", async () => {
+  if(!pendingSetup) return;
+  try{
+    await navigator.clipboard.writeText(pendingSetup.code);
+    toast("Koppelcode gekopieerd. Bewaar hem op een veilige plek.");
+  }catch{
+    const range = document.createRange();
+    range.selectNodeContents($("#generatedCode"));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    toast("Kopieer de geselecteerde koppelcode handmatig.");
+  }
+});
+$("#confirmSetupBtn").addEventListener("click", async () => {
+  if(!pendingSetup) return;
+  const button = $("#confirmSetupBtn");
+  button.disabled = true;
+  try{
+    await syncFetch("/api/vault", {
+      method:"POST",
+      body:JSON.stringify({
+        vault_id:pendingSetup.derived.vaultId,
+        auth_hash:pendingSetup.derived.authHash,
+        setup_code:pendingSetup.setupCode
+      })
+    }, null);
+    syncConfig = {
+      vaultId:pendingSetup.derived.vaultId,
+      authSecret:pendingSetup.derived.authSecret,
+      encKey:pendingSetup.derived.encKey,
+      lastSeq:0,
+      lastSyncAt:0
+    };
+    pendingSetup = null;
+    saveSyncConfig();
+    markAllLocalDirty();
+    hideSyncForms();
+    $("#setupCodeInput").value = "";
+    $("#generatedCode").textContent = "";
+    syncState = navigator.onLine ? "connected" : "offline";
+    updateSyncUI();
+    toast("Synchronisatie gestart. Bestaande afspraken en taken worden geüpload.");
+    await syncNow(true);
+  }catch{
+    toast("Starten lukte niet. Controleer de setupcode en je verbinding, of annuleer en begin opnieuw.");
+  }finally{
+    button.disabled = false;
+  }
+});
+$("#linkSyncForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const codeBytes = decodePairingCode($("#linkCodeInput").value);
+  if(!codeBytes){
+    toast("Deze koppelcode is niet geldig. Controleer alle tekens.");
+    return;
+  }
+  const derived = await deriveSyncKeys(codeBytes);
+  const candidate = {
+    vaultId:derived.vaultId,
+    authSecret:derived.authSecret,
+    encKey:derived.encKey,
+    lastSeq:0,
+    lastSyncAt:0
+  };
+  try{
+    /* Alleen authenticatie controleren, zonder items op te halen. */
+    await syncFetch("/api/sync?since=999999999999999", {}, candidate);
+  }catch(err){
+    if(err && err.status === 401){
+      toast("Deze koppelcode wordt niet geaccepteerd.");
+      return;
+    }
+    /* Bij een netwerkfout toch koppelen; de wachtrij synchroniseert later. */
+  }
+  syncConfig = candidate;
+  saveSyncConfig();
+  markAllLocalDirty();
+  hideSyncForms();
+  $("#linkCodeInput").value = "";
+  syncState = navigator.onLine ? "connected" : "offline";
+  updateSyncUI();
+  toast("Toestel gekoppeld. Gegevens worden samengevoegd.");
+  await syncNow(true);
+});
+$("#syncNowBtn").addEventListener("click", () => { syncNow(true); });
+$("#unlinkSyncBtn").addEventListener("click", () => {
+  if(!confirm("Synchronisatie op dit toestel ontkoppelen? Je afspraken en taken blijven op dit toestel staan, maar er wordt niets meer gesynchroniseerd."))
+    return;
+  syncConfig = null;
+  pendingSetup = null;
+  try{ localStorage.removeItem(KEYS.sync); }catch{ /* niets */ }
+  syncState = "off";
+  syncMessage = "";
+  hideSyncForms();
+  updateSyncUI();
+  toast("Ontkoppeld op dit toestel. Je gegevens zijn blijven staan.");
+});
+window.addEventListener("online", () => { syncNow(false); });
+window.addEventListener("offline", () => {
+  if(syncConfig){ syncState = "offline"; updateSyncUI(); }
+});
+window.addEventListener("focus", () => { syncNow(false); });
+
 
 /* Herinneringen zolang de app open is */
 function updateNotifyStatus(){
@@ -838,8 +1460,10 @@ function checkReminders(){
 renderAll();
 checkReminders();
 setInterval(checkReminders, 30000);
+if(syncConfig) setTimeout(() => { syncNow(false); }, 500);
+setInterval(() => { syncNow(false); }, 60000);
 document.addEventListener("visibilitychange", () => {
-  if(!document.hidden){ renderUpcoming(); checkReminders(); }
+  if(!document.hidden){ renderUpcoming(); checkReminders(); syncNow(false); }
 });
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {
