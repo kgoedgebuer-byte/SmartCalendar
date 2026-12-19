@@ -122,17 +122,16 @@ function publicItem(row) {
 
 async function handleCreateVault(request, env) {
   const body = await readJsonBody(request, MAX_SETUP_BODY_BYTES);
-  if (!body) return genericError(400);
-  const { vault_id: vaultId, auth_hash: authHash, setup_code: setupCode } = body;
-  if (
-    !HEX64_RE.test(vaultId || "") ||
-    !HEX64_RE.test(authHash || "") ||
-    typeof setupCode !== "string" ||
-    setupCode.length < 8 ||
-    setupCode.length > 128
-  ) {
-    return genericError(400);
-  }
+  if (!body) return jsonResponse({ ok: false, error: "invalid_body" }, 400);
+  const vaultId = String(body.vault_id || "").toLowerCase();
+  const authHash = String(body.auth_hash || "").toLowerCase();
+  const setupCode = body.setup_code;
+  if (!HEX64_RE.test(vaultId))
+    return jsonResponse({ ok: false, error: "invalid_vault" }, 400);
+  if (!HEX64_RE.test(authHash))
+    return jsonResponse({ ok: false, error: "invalid_auth" }, 400);
+  if (typeof setupCode !== "string" || setupCode.length < 8 || setupCode.length > 128)
+    return jsonResponse({ ok: false, error: "invalid_setup" }, 400);
 
   const db = env.DB;
   const attempts = Number((await getMeta(db, "setup_attempts")) || 0);

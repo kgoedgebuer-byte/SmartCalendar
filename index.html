@@ -1107,6 +1107,7 @@ async function syncFetch(path, options = {}, config = syncConfig){
   if(!res.ok || !data || data.ok !== true){
     const err = new Error("sync request failed");
     err.status = res.status;
+    err.serverError = data && data.error ? data.error : "";
     throw err;
   }
   return data;
@@ -1339,7 +1340,7 @@ $("#confirmSetupBtn").addEventListener("click", async () => {
   }catch(err){
     toast(err && err.status === 403
       ? "De setupcode werd geweigerd. Kopieer ze exact uit de chat en probeer opnieuw."
-      : `Starten lukte niet (fout ${err && err.status ? err.status : "netwerk"}). Tik nogmaals op de groene knop of vertel Speculoos deze foutcode.`);
+      : `Starten lukte niet (fout ${err && err.status ? err.status : "netwerk"}${err && err.serverError ? " " + err.serverError : ""}). Vertel Speculoos deze foutcode.`);
   }finally{
     button.disabled = false;
   }
