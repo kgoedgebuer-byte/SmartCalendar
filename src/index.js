@@ -125,7 +125,9 @@ async function handleCreateVault(request, env) {
   if (!body) return jsonResponse({ ok: false, error: "invalid_body" }, 400);
   const vaultId = String(body.vault_id || "").toLowerCase();
   const authHash = String(body.auth_hash || "").toLowerCase();
-  const setupCode = body.setup_code;
+  const rawSetup = typeof body.setup_code === "string" ? body.setup_code.toUpperCase() : "";
+  const setupMatch = rawSetup.match(/SC-SETUP-[A-Z0-9-]+/);
+  const setupCode = setupMatch ? setupMatch[0] : rawSetup.trim().replace(/\s+/g, "");
   if (!HEX64_RE.test(vaultId))
     return jsonResponse({ ok: false, error: "invalid_vault" }, 400);
   if (!HEX64_RE.test(authHash))

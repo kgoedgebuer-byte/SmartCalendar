@@ -1279,7 +1279,9 @@ $("#cancelGeneratedBtn").addEventListener("click", () => {
 });
 $("#setupSyncForm").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const setupCode = $("#setupCodeInput").value.trim().toUpperCase().replace(/\s+/g, "");
+  const rawSetup = $("#setupCodeInput").value.toUpperCase();
+  const setupMatch = rawSetup.match(/SC-SETUP-[A-Z0-9-]+/);
+  const setupCode = setupMatch ? setupMatch[0] : rawSetup.trim().replace(/\s+/g, "");
   if(setupCode.length < 8){
     toast("Vul de eenmalige setupcode in.");
     return;
