@@ -267,6 +267,7 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
         <h3 style="margin-top:14px">Synchronisatie</h3>
         <p class="muted" id="syncStatus" role="status">Status: uit</p>
         <p class="muted" id="syncLast"></p>
+        <p class="muted" id="syncDiag"></p>
         <div class="actionrow">
           <button class="btn small" id="startSyncBtn" type="button">Nieuwe synchronisatie starten</button>
           <button class="btn small" id="linkSyncBtn" type="button">Bestaande synchronisatie koppelen</button>
@@ -1253,7 +1254,20 @@ function renderSearch(){
     }
   }
   panel.hidden = false;
-  $("#searchResults").innerHTML = eventListHTML(results, "Geen afspraken gevonden voor deze zoekopdracht.", true);
+  const taskHits = tasks.filter(t => t.title.toLowerCase().includes(q)).slice(0, 30);
+  const taskHTML = taskHits.length
+    ? `<h3 style="margin:12px 0 6px">Taken</h3>` + taskHits.map(t => `
+      <div class="task ${t.done ? "done" : ""}">
+        <div class="grow">
+          <div class="task-title">${esc(t.title)}</div>
+          ${t.date && parseDate(t.date) ? `<div class="muted">${esc(fmtShort.format(parseDate(t.date)))}</div>` : ""}
+        </div>
+      </div>`).join("")
+    : "";
+  $("#searchResults").innerHTML =
+    (results.length || !taskHits.length
+      ? eventListHTML(results, "Niets gevonden voor deze zoekopdracht.", true)
+      : "") + taskHTML;
 }
 function renderTasks(){
   const box = $("#taskList");
@@ -1872,8 +1886,11 @@ function cleanSettingData(data){
     updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
   };
 }
+const APP_VERSION = "v11";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
+let syncSkipped = 0;
+let syncLastError = "";
 let syncing = false;
 let syncAgain = false;
 let syncTimer = null;
@@ -1897,6 +1914,17 @@ function updateSyncUI(){
   $("#syncLast").textContent = syncConfig && syncConfig.lastSyncAt
     ? `Laatste synchronisatie: ${new Date(syncConfig.lastSyncAt).toLocaleString("nl-BE")}`
     : "";
+  /* Diagnose-regel: veilig om als screenshot te delen (geen code/sleutels). */
+  const diagEl = $("#syncDiag");
+  if(diagEl){
+    diagEl.textContent = syncConfig
+      ? `Diagnose: versie ${APP_VERSION} · ${events.length} afspra${events.length === 1 ? "ak" : "ken"} · ` +
+        `${tasks.length} ta${tasks.length === 1 ? "ak" : "ken"} · ${dirtyQueue.length} wachtend · ` +
+        `syncpositie ${syncConfig.lastSeq}` +
+        (syncSkipped ? ` · ${syncSkipped} item${syncSkipped === 1 ? "" : "s"} niet leesbaar` : "") +
+        (syncLastError ? ` · laatste fout: ${syncLastError}` : "")
+      : `Diagnose: versie ${APP_VERSION} · synchronisatie uit`;
+  }
   $("#startSyncBtn").hidden = !!syncConfig;
   $("#linkSyncBtn").hidden = !!syncConfig;
   $("#syncNowBtn").hidden = !syncConfig;
@@ -2013,19 +2041,37 @@ async function pushDirty(cryptoKey){
       throw new Error("sync made no progress");
   }
 }
-async function pullChanges(cryptoKey){
+async function pullChanges(cryptoKey, full = false){
+  /* Volledige pull (vanaf 0) herstelt een syncpositie die te ver vooruit
+     staat of items die eerder stil zijn overgeslagen. Items opnieuw
+     toepassen is veilig: de nieuwste updatedAt wint per item.
+     Een onleesbaar item blokkeert de rest niet, maar de syncpositie
+     schuift er niet voorbij, zodat het bij de volgende sync opnieuw
+     wordt geprobeerd en de fout zichtbaar blijft in de diagnose. */
+  let since = full ? 0 : syncConfig.lastSeq;
+  let firstFailedSeq = null;
+  let skipped = 0;
   for(;;){
-    const result = await syncFetch(`/api/sync?since=${syncConfig.lastSeq}`);
+    const result = await syncFetch(`/api/sync?since=${since}`);
     for(const item of result.items || []){
       try{ await applyServerItem(item, cryptoKey); }
-      catch{ /* Eén onleesbaar item mag de rest van de sync niet blokkeren. */ }
+      catch{
+        skipped++;
+        if(firstFailedSeq === null && Number.isInteger(item.seq))
+          firstFailedSeq = item.seq;
+      }
     }
-    syncConfig.lastSeq = result.next_since;
-    saveSyncConfig();
+    since = result.next_since;
     if(!result.has_more) break;
   }
+  syncSkipped = skipped;
+  syncConfig.lastSeq = firstFailedSeq !== null
+    ? Math.max(0, firstFailedSeq - 1)
+    : since;
+  saveSyncConfig();
+  return skipped;
 }
-async function syncNow(manual = false){
+async function syncNow(manual = false, full = false){
   if(!syncConfig){ updateSyncUI(); return false; }
   if(syncing){ syncAgain = true; return false; }
   if(!navigator.onLine){
@@ -2041,21 +2087,37 @@ async function syncNow(manual = false){
   updateSyncUI();
   try{
     const cryptoKey = await importSyncKey(syncConfig.encKey);
+    /* Handmatig synchroniseren en de sync bij het openen zijn volledig:
+       alles lokaal opnieuw aanbieden (herstelt een verloren wachtrij,
+       bv. een taak die nooit is geüpload) en alles opnieuw ophalen
+       (herstelt een te ver vooruitstaande syncpositie). De server
+       laat per item de nieuwste versie winnen, dus dit is veilig. */
+    const doFull = manual || full;
+    if(doFull) markAllLocalDirty();
     for(let round = 0; round < 4; round++){
       await pushDirty(cryptoKey);
-      await pullChanges(cryptoKey);
+      await pullChanges(cryptoKey, doFull && round === 0);
       if(!dirtyQueue.length) break;
     }
-    syncConfig.lastSyncAt = Date.now();
-    saveSyncConfig();
-    syncState = "connected";
-    syncMessage = "";
+    if(syncSkipped){
+      syncState = "error";
+      syncMessage = `${syncSkipped} item${syncSkipped === 1 ? "" : "s"} niet leesbaar, wordt opnieuw geprobeerd`;
+      syncLastError = syncMessage;
+    }else{
+      syncConfig.lastSyncAt = Date.now();
+      saveSyncConfig();
+      syncState = "connected";
+      syncMessage = "";
+      syncLastError = "";
+    }
     renderAll();
     checkReminders();
     refreshGoogle(false);
-    if(manual) toast("Gesynchroniseerd.");
+    if(manual) toast(syncSkipped
+      ? "Synchroniseren deels gelukt. Zie de diagnose bij Synchronisatie."
+      : "Gesynchroniseerd.");
     if(dirtyQueue.length) scheduleSync(500);
-    return true;
+    return !syncSkipped;
   }catch(err){
     syncState = navigator.onLine ? "error" : "offline";
     syncMessage = err && err.status === 401
@@ -2063,6 +2125,7 @@ async function syncNow(manual = false){
       : err && err.code === "too_large"
         ? "een item is te groot om te synchroniseren"
         : "probeer het later opnieuw";
+    syncLastError = syncMessage + (err && err.status ? ` (${err.status})` : "");
     if(manual) toast("Synchroniseren lukte niet. Je gegevens blijven lokaal bewaard.");
     return false;
   }finally{
@@ -2344,7 +2407,7 @@ refreshPhotoIds().then(() => renderAll());
 renderAll();
 checkReminders();
 setInterval(checkReminders, 30000);
-if(syncConfig) setTimeout(() => { syncNow(false); }, 500);
+if(syncConfig) setTimeout(() => { syncNow(false, true); }, 500);
 setTimeout(() => { refreshGoogle(false); }, 1200);
 setInterval(() => { refreshGoogle(false); }, 30*60000);
 setInterval(() => { syncNow(false); }, 60000);

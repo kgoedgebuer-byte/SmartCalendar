@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v10";
+const CACHE = "smartcalendar-v11";
 const ASSETS = ["./", "index.html", "manifest.json", "icon.svg"];
 
 self.addEventListener("install", (event) => {
