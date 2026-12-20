@@ -1956,7 +1956,7 @@ function cleanSettingData(data){
     updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
   };
 }
-const APP_VERSION = "v13";
+const APP_VERSION = "v14";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;
@@ -2196,7 +2196,7 @@ async function syncNow(manual = false, full = false){
         ? "een item is te groot om te synchroniseren"
         : "probeer het later opnieuw";
     syncLastError = syncMessage + (err && err.status ? ` (${err.status})` : "");
-    if(manual) toast("Synchroniseren lukte niet. Je gegevens blijven lokaal bewaard.");
+    if(manual) toast("Synchroniseren lukte niet (" + syncMessage + "). Je gegevens blijven lokaal bewaard.");
     return false;
   }finally{
     syncing = false;

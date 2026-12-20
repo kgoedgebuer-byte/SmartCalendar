@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS vaults (
 CREATE TABLE IF NOT EXISTS items (
   vault_id TEXT NOT NULL,
   id TEXT NOT NULL,
-  type TEXT NOT NULL CHECK (type IN ('event', 'task')),
+  type TEXT NOT NULL CHECK (type IN ('event', 'task', 'setting')),
   updated_at INTEGER NOT NULL,
   deleted INTEGER NOT NULL DEFAULT 0 CHECK (deleted IN (0, 1)),
   payload TEXT NOT NULL,
