@@ -602,14 +602,46 @@ try{
   }
 }catch{ /* cache is optioneel */ }
 
+/* Normaliseert een geplakte geheime Google-iCal-link en geeft bij afkeuring
+   een concrete reden (zonder de link zelf te tonen). Accepteert de echte
+   Google-vorm .../calendar/ical/<id>/private-<token>/basic.ics, ook met
+   @ of %40 in het id, webcal/http, extra query, omringende tekst en
+   witruimte/regeleinden van het plakken. Blijft SSRF-veilig: alleen
+   https + calendar.google.com, geen userinfo. */
+function normalizeGoogleIcsUrl(raw){
+  let text = String(raw || "").trim();
+  if(!text) return {error:"Plak eerst de geheime iCal-link."};
+  const m = text.match(/(?:https?|webcal):\/\/[^\s"'<>]+/i);
+  if(m) text = m[0];
+  text = text.replace(/\s+/g, "").replace(/[)\].,;]+$/, "");
+  if(/^webcal:/i.test(text)) text = "https:" + text.slice(7);
+  if(/^http:\/\/calendar\.google\.com\//i.test(text))
+    text = "https://" + text.slice(7);
+  let u;
+  try{ u = new URL(text); }
+  catch{ return {error:"Dit lijkt geen link. Kopieer het volledige Geheim adres in iCal-indeling."}; }
+  if(u.protocol !== "https:")
+    return {error:"De link moet met https:// beginnen."};
+  if(u.hostname !== "calendar.google.com")
+    return {error:"De link moet van calendar.google.com komen. Kopieer het Geheim adres in iCal-indeling uit Google Agenda."};
+  if(u.username || u.password)
+    return {error:"Deze linkvorm wordt niet aanvaard. Kopieer het Geheim adres in iCal-indeling opnieuw."};
+  if(u.port && u.port !== "443")
+    return {error:"Deze linkvorm wordt niet aanvaard. Kopieer het Geheim adres in iCal-indeling opnieuw."};
+  const path = u.pathname.replace(/\/+$/, "");
+  if(!path.startsWith("/calendar/ical/"))
+    return {error:"Dit is niet het geheime iCal-adres. Het juiste adres bevat /calendar/ical/ en staat bij Agenda integreren."};
+  if(!/\.ics$/i.test(path))
+    return {error:"De link moet eindigen op .ics. Kopieer het Geheim adres in iCal-indeling, niet de deelbare link."};
+  if(!/\/private-[^/]+\//i.test(path))
+    return {error:"Dit lijkt het openbare adres. Neem het Geheim adres in iCal-indeling; daar staat private- in."};
+  u.pathname = path;
+  u.hash = "";
+  return {url:u.toString()};
+}
 function validGoogleIcsUrl(raw){
-  try{
-    const u = new URL(String(raw || "").trim());
-    return u.protocol === "https:" && u.hostname === "calendar.google.com" &&
-      !u.username && !u.password && (!u.port || u.port === "443") &&
-      u.pathname.startsWith("/calendar/ical/") && u.pathname.endsWith(".ics")
-      ? u.toString() : null;
-  }catch{ return null; }
+  const r = normalizeGoogleIcsUrl(raw);
+  return r.url || null;
 }
 function icsUnescape(s){
   return String(s || "")
@@ -972,10 +1004,10 @@ async function refreshGoogle(manual = false){
       body:JSON.stringify({url})
     });
     if(!res.ok){
-      let code = "";
-      try{ code = (await res.json()).error || ""; }catch{ /* geen JSON */ }
+      let code = "", upstream = 0;
+      try{ const j = await res.json(); code = j.error || ""; upstream = j.upstream_status || 0; }catch{ /* geen JSON */ }
       const err = new Error("google fetch failed");
-      err.status = res.status; err.serverError = code;
+      err.status = res.status; err.serverError = code; err.upstreamStatus = upstream;
       throw err;
     }
     const text = await res.text();
@@ -994,8 +1026,10 @@ async function refreshGoogle(manual = false){
     return true;
   }catch(err){
     googleStatusText = err && err.serverError === "invalid_url"
-      ? "Deze link wordt niet aanvaard. Gebruik het geheime iCal-adres van Google Agenda."
-      : "Google Agenda ophalen lukte niet. Controleer de link en probeer later opnieuw.";
+      ? "Deze link wordt niet aanvaard. Gebruik het geheime iCal-adres van Google Agenda (eindigt op .ics, met private- erin)."
+      : err && (err.serverError === "not_found" || err.upstreamStatus === 404)
+        ? "Google kent deze link niet meer. Als je het adres gereset hebt, kopieer dan het nieuwe Geheim adres in iCal-indeling en plak dat hier."
+        : "Google Agenda ophalen lukte niet. Controleer de link en probeer later opnieuw.";
     if(manual) toast(googleStatusText);
     return false;
   }finally{
@@ -1922,7 +1956,7 @@ function cleanSettingData(data){
     updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
   };
 }
-const APP_VERSION = "v12";
+const APP_VERSION = "v13";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;
@@ -2348,11 +2382,14 @@ $("#googleForm").addEventListener("submit", async (e) => {
     toast("Zet eerst synchronisatie aan. De Google-link wordt versleuteld gesynchroniseerd.");
     return;
   }
-  const url = validGoogleIcsUrl($("#googleLinkInput").value);
-  if(!url){
-    toast("Dit is geen geldige geheime iCal-link van Google Agenda. Kopieer het Geheim adres in iCal-indeling.");
+  const checked = normalizeGoogleIcsUrl($("#googleLinkInput").value);
+  if(!checked.url){
+    toast(checked.error);
+    googleStatusText = checked.error;
+    updateGoogleUI();
     return;
   }
+  const url = checked.url;
   googleLink = {url, updatedAt:nextUpdatedAt(googleLink ? googleLink.updatedAt : 0)};
   save(KEYS.googleLink, googleLink);
   removeTombstone("setting", GOOGLE_LINK_ID);

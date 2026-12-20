@@ -283,23 +283,37 @@ async function handlePush(request, env, vault) {
 const MAX_ICS_BYTES = 5_000_000;
 
 function validGoogleIcsUrl(raw) {
+  // Zelfde normalisatie als de client: omringende tekst/witruimte van het
+  // plakken weg, webcal/http naar https. SSRF-veilig: alleen het geheime
+  // iCal-adres van Google Agenda zelf (https, calendar.google.com, geen
+  // userinfo, /calendar/ical/.../private-.../*.ics).
+  let text = String(raw || "").trim();
+  const m = text.match(/(?:https?|webcal):\/\/[^\s"'<>]+/i);
+  if (m) text = m[0];
+  text = text.replace(/\s+/g, "").replace(/[)\].,;]+$/, "");
+  if (/^webcal:/i.test(text)) text = "https:" + text.slice(7);
+  if (/^http:\/\/calendar\.google\.com\//i.test(text))
+    text = "https://" + text.slice(7);
   let u;
   try {
-    u = new URL(String(raw || "").trim());
+    u = new URL(text);
   } catch {
     return null;
   }
-  // SSRF-veilig: alleen het geheime iCal-adres van Google Agenda zelf.
+  const path = u.pathname.replace(/\/+$/, "");
   if (
     u.protocol !== "https:" ||
     u.hostname !== "calendar.google.com" ||
     u.username ||
     u.password ||
     (u.port && u.port !== "443") ||
-    !u.pathname.startsWith("/calendar/ical/") ||
-    !u.pathname.endsWith(".ics")
+    !path.startsWith("/calendar/ical/") ||
+    !/\.ics$/i.test(path) ||
+    !/\/private-[^/]+\//i.test(path)
   )
     return null;
+  u.pathname = path;
+  u.hash = "";
   return u;
 }
 
@@ -326,7 +340,15 @@ async function handleGoogleCalendar(request, env, vault) {
       current = next;
       continue;
     }
-    if (!res.ok) return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
+    if (!res.ok)
+      return jsonResponse(
+        {
+          ok: false,
+          error: res.status === 404 ? "not_found" : "fetch_failed",
+          upstream_status: res.status,
+        },
+        502,
+      );
     const declared = Number(res.headers.get("content-length") || 0);
     if (declared > MAX_ICS_BYTES)
       return jsonResponse({ ok: false, error: "too_large" }, 502);
