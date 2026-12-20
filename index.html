@@ -11,7 +11,8 @@
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
 :root{
-  --bg:#FCE4EC; --border:#F48FB1; --card:#ffffff; --card-2:#fff7fa;
+  --bg:#FCE4EC; --border:#F48FB1; --on-border:#212121; --on-bg:#212121;
+  --card:#ffffff; --card-2:#fff7fa;
   --text:#212121; --muted:#5d4a52; --line:#e8c7d3; --focus:#7b1fa2;
   --shadow:0 2px 10px rgba(120,40,80,.14); --radius:16px;
   --holiday:#FFECB3; --holiday-line:#FFA000; --holiday-text:#212121;
@@ -35,14 +36,14 @@ button{cursor:pointer}
 .skip{position:absolute;left:-999px;top:0;background:var(--card);padding:10px 14px;z-index:50}
 .skip:focus{left:8px;top:8px}
 header.appbar{
-  position:sticky;top:0;z-index:20;background:var(--border);color:#212121;
+  position:sticky;top:0;z-index:20;background:var(--border);color:var(--on-border);
   padding:calc(10px + env(safe-area-inset-top)) 14px 10px;
   box-shadow:var(--shadow);
 }
 .appbar-inner{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:10px}
 .logo{width:40px;height:40px;flex:0 0 auto}
 h1{font-size:1.35rem;margin:0;font-weight:800;letter-spacing:.2px}
-.tagline{font-size:.82rem;margin:0;color:#4a2436}
+.tagline{font-size:.82rem;margin:0;color:var(--on-border);opacity:.78}
 .spacer{flex:1}
 main{max-width:1180px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-inset-bottom))}
 .toolbar,.panel,.view-card{
@@ -57,10 +58,10 @@ main{max-width:1180px;margin:0 auto;padding:14px 14px calc(28px + env(safe-area-
   border-radius:999px;padding:8px 15px;font-weight:700;
 }
 .btn:hover{filter:brightness(.98)}
-.btn.primary{background:var(--border);color:#212121}
+.btn.primary{background:var(--border);color:var(--on-border)}
 .btn.danger{border-color:#c62828;color:#b71c1c;background:var(--card)}
 html[data-theme="dark"] .btn.danger{color:#ffcdd2}
-.btn[aria-pressed="true"]{background:var(--border);color:#212121}
+.btn[aria-pressed="true"]{background:var(--border);color:var(--on-border)}
 .btn.small{min-height:38px;padding:5px 11px;font-size:.92rem}
 .icon-btn{width:44px;padding:8px;display:inline-grid;place-items:center}
 .icon-btn svg{width:20px;height:20px}
@@ -90,7 +91,7 @@ h3{font-size:1rem;margin:0 0 8px}
   border:0;background:transparent;font-weight:800;min-width:34px;min-height:34px;
   border-radius:999px;padding:4px;
 }
-.today .day-num{background:var(--border);color:#212121}
+.today .day-num{background:var(--border);color:var(--on-border)}
 .chip{
   display:block;width:100%;text-align:left;border:0;border-radius:8px;color:#212121;
   padding:3px 6px;margin-top:3px;font-size:.76rem;font-weight:700;
@@ -133,6 +134,11 @@ h3{font-size:1rem;margin:0 0 8px}
 .swatches{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
 .swatch{width:44px;height:44px;border-radius:999px;border:2px solid var(--line);padding:0}
 .swatch[aria-pressed="true"]{outline:3px solid var(--focus);outline-offset:2px}
+.color-picker{display:flex;align-items:center;gap:10px;font-weight:700;margin:0 0 14px}
+.color-picker input[type="color"]{
+  width:52px;height:44px;padding:2px;border:2px solid var(--line);
+  border-radius:12px;background:var(--card);cursor:pointer;
+}
 dialog{
   border:2px solid var(--border);border-radius:18px;background:var(--card);color:var(--text);
   width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:0;box-shadow:var(--shadow);
@@ -150,7 +156,7 @@ dialog::backdrop{background:rgba(30,10,20,.55)}
   box-shadow:var(--shadow);max-width:calc(100vw - 28px);text-align:center;
 }
 .toast[hidden]{display:none}
-footer{color:var(--muted);font-size:.9rem;text-align:center;padding:4px 10px 18px}
+footer{color:var(--on-bg);opacity:.75;font-size:.9rem;text-align:center;padding:4px 10px 18px}
 .sync-box{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--card-2);margin:10px 0}
 .sync-code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.05rem;font-weight:800;letter-spacing:.04em;word-break:break-all;background:var(--card);border:2px dashed var(--border);border-radius:12px;padding:12px;margin:10px 0;text-align:center}
 .sync-form{display:grid;gap:8px;margin:10px 0}
@@ -261,8 +267,14 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
         </div>
         <h3 style="margin-top:14px">Achtergrondkleur</h3>
         <div class="swatches" id="bgSwatches"></div>
+        <label class="color-picker">Eigen achtergrondkleur
+          <input type="color" id="bgColorPicker" value="#fce4ec" aria-label="Eigen achtergrondkleur kiezen">
+        </label>
         <h3>Rand- en balkkleur</h3>
         <div class="swatches" id="borderSwatches"></div>
+        <label class="color-picker">Eigen randkleur
+          <input type="color" id="borderColorPicker" value="#f48fb1" aria-label="Eigen randkleur kiezen">
+        </label>
         <label class="checkline" style="margin:4px 0 12px"><input id="rolloverToggle" type="checkbox" checked> Open taken meenemen naar vandaag</label>
         <label class="checkline" style="margin:4px 0 12px"><input id="holidaysToggle" type="checkbox" checked> Belgische feestdagen tonen</label>
         <div class="actionrow">
@@ -433,8 +445,18 @@ const CATEGORIES = {
   "Afspraken":"#FFE0B2", "Herinneringen":"#FFF9C4",
   "Verjaardagen":"#E1BEE7", "Taken":"#B2EBF2"
 };
-const BG_CHOICES = ["#FCE4EC","#E1BEE7","#BBDEFB","#C8E6C9","#FFF9C4","#FFE0B2","#B2EBF2","#FFFFFF"];
-const BORDER_CHOICES = ["#F48FB1","#CE93D8","#90CAF9","#A5D6A7","#FFF59D","#FFAB91","#80DEEA"];
+/* Kleurenpalet: eerst de bestaande keuzes (zodat opgeslagen instellingen
+   geldig blijven), daarna het volledige pastelpallet uit SmartShop
+   (KGB-SmartShop-1, lib/main.dart), zonder duplicaten. Daarnaast kan
+   elke vrije kleur gekozen worden met de kleurkiezer in Instellingen. */
+const BG_CHOICES = ["#FCE4EC","#E1BEE7","#BBDEFB","#C8E6C9","#FFF9C4","#FFE0B2","#B2EBF2","#FFFFFF",
+  "#F8BBD0","#B3E5FC","#B2DFDB","#F0F4C3","#FFCDD2","#EEEEEE","#FFC1E3","#D1C4E9","#D7CCC8",
+  "#DCEDC8","#FFF59D","#A5D6A7","#FFAB91","#CE93D8","#80DEEA","#B0BEC5","#CFD8DC","#FFFDE7",
+  "#FFE57F","#FFCCBC","#E6EE9C","#C5CAE9","#FFF8E1"];
+const BORDER_CHOICES = ["#F48FB1","#CE93D8","#90CAF9","#A5D6A7","#FFF59D","#FFAB91","#80DEEA",
+  "#F8BBD0","#E1BEE7","#BBDEFB","#B3E5FC","#B2DFDB","#C8E6C9","#F0F4C3","#FFF9C4","#FFE0B2",
+  "#FFCDD2","#EEEEEE","#FFC1E3","#B2EBF2","#D1C4E9","#D7CCC8","#DCEDC8","#B0BEC5","#CFD8DC",
+  "#FFFDE7","#FFE57F","#FFCCBC","#E6EE9C","#C5CAE9","#FFF8E1"];
 const KEYS = {
   events:"smartcalendar_events_v1", tasks:"smartcalendar_tasks_v1",
   settings:"smartcalendar_settings_v1", notified:"smartcalendar_notified_v1",
@@ -1152,11 +1174,59 @@ function eventListHTML(occs, emptyText, withDate){
   return `<div class="event-list">${occs.map(o => eventButton(o, withDate)).join("")}</div>`;
 }
 
+/* Systeembalken de gekozen randkleur laten volgen. De onderste
+   Android-balk van een geïnstalleerde PWA leest theme_color uit
+   manifest.json, dus sturen we de kleuren (per toestel) naar de service
+   worker, die ze in het manifest zet dat hij serveert. Daarnaast de
+   meta theme-color opnieuw aanmaken in plaats van setAttribute, omdat
+   dat in standalone Chrome de balk niet altijd bijwerkt. */
+let lastThemeSent = "";
+/* Leesbare tekstkleur op een gekozen kleur (ook een donkere vrije
+   kleur): donkere tekst op licht, witte tekst op donker, op basis van
+   de relatieve luminantie en het contrast van beide opties. */
+function contrastText(hex){
+  const m = /^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$/.exec(hex || "");
+  if(!m) return "#212121";
+  const lin = (v) => { const s = parseInt(v, 16) / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  const lum = 0.2126 * lin(m[1]) + 0.7152 * lin(m[2]) + 0.0722 * lin(m[3]);
+  const contrastWhite = 1.05 / (lum + 0.05);
+  const contrastDark = (lum + 0.05) / 0.0652; /* #212121: luminantie ±0,0152 + 0,05 */
+  return contrastWhite > contrastDark ? "#FFFFFF" : "#212121";
+}
+function sendThemeToServiceWorker(){
+  if(!("serviceWorker" in navigator)) return;
+  const border = settings.border, bg = settings.bg;
+  if(!/^#[0-9A-Fa-f]{6}$/.test(border || "") || !/^#[0-9A-Fa-f]{6}$/.test(bg || "")) return;
+  const key = border + "|" + bg;
+  if(lastThemeSent === key) return;
+  const post = (sw) => {
+    if(sw){ sw.postMessage({type:"smartcalendar-theme", border, bg}); lastThemeSent = key; }
+  };
+  if(navigator.serviceWorker.controller){ post(navigator.serviceWorker.controller); return; }
+  navigator.serviceWorker.ready.then((reg) => post(reg.active)).catch(() => {});
+}
 function applySettings(){
   document.documentElement.dataset.theme = settings.theme === "dark" ? "dark" : "light";
   document.documentElement.style.setProperty("--bg", settings.bg);
   document.documentElement.style.setProperty("--border", settings.border);
-  document.querySelector('meta[name="theme-color"]').setAttribute("content", settings.border);
+  document.documentElement.style.setProperty("--on-border", contrastText(settings.border));
+  document.documentElement.style.setProperty("--on-bg",
+    contrastText(settings.theme === "dark" ? "#171318" : settings.bg));
+  const bgPicker = $("#bgColorPicker"), borderPicker = $("#borderColorPicker");
+  if(bgPicker && /^#[0-9A-Fa-f]{6}$/.test(settings.bg || ""))
+    bgPicker.value = settings.bg.toLowerCase();
+  if(borderPicker && /^#[0-9A-Fa-f]{6}$/.test(settings.border || ""))
+    borderPicker.value = settings.border.toLowerCase();
+  const oldMeta = document.querySelector('meta[name="theme-color"]');
+  if(!oldMeta || oldMeta.getAttribute("content") !== settings.border){
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = settings.border;
+    if(oldMeta) oldMeta.replaceWith(meta);
+    else document.head.appendChild(meta);
+  }
+  sendThemeToServiceWorker();
   $$("[data-theme-choice]").forEach(b =>
     b.setAttribute("aria-pressed", String(b.dataset.themeChoice === settings.theme)));
   const holidaysToggle = $("#holidaysToggle");
@@ -1172,7 +1242,7 @@ function renderSwatches(){
     el.innerHTML = choices.map(c =>
       `<button type="button" class="swatch" data-${kind}="${c}" style="background:${c}"
         aria-label="${kind === "bg" ? "Achtergrond" : "Randkleur"} ${c}"
-        aria-pressed="${String(c === current)}"></button>`).join("");
+        aria-pressed="${String(c.toUpperCase() === String(current || "").toUpperCase())}"></button>`).join("");
   };
   make($("#bgSwatches"), BG_CHOICES, settings.bg, "bg");
   make($("#borderSwatches"), BORDER_CHOICES, settings.border, "border");
@@ -1665,6 +1735,21 @@ document.addEventListener("click", (e) => {
     settings.preset = "";
     save(KEYS.settings, settings); applySettings(); return;
   }
+});
+/* Vrije kleurkeuze: elke kleur kan achtergrond of rand worden; de
+   randkleur gaat via applySettings ook als theme_color naar de
+   service worker (validatie #RRGGBB gebeurt daar en in de worker). */
+for(const [pickerId, key] of [["#bgColorPicker", "bg"], ["#borderColorPicker", "border"]]){
+  const picker = $(pickerId);
+  if(picker) picker.addEventListener("input", () => {
+    if(!/^#[0-9A-Fa-f]{6}$/.test(picker.value)) return;
+    settings[key] = picker.value.toUpperCase();
+    settings.preset = "";
+    save(KEYS.settings, settings);
+    applySettings();
+  });
+}
+document.addEventListener("click", (e) => {
   const del = e.target.closest("[data-task-delete]");
   if(del){
     const task = tasks.find(t => t.id === del.dataset.taskDelete);
@@ -2130,7 +2215,7 @@ function dedupeExactDuplicates(){
   })().finally(() => { dedupePromise = null; });
   return dedupePromise;
 }
-const APP_VERSION = "v15";
+const APP_VERSION = "v16";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;
@@ -2671,8 +2756,16 @@ document.addEventListener("visibilitychange", () => {
   if(!document.hidden){ renderUpcoming(); checkReminders(); syncNow(false); refreshGoogle(false); }
 });
 if("serviceWorker" in navigator){
+  /* Nieuwe service worker (bv. na een update): kleuren opnieuw sturen,
+     de vorige worker kende het thema-bericht misschien nog niet. */
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    lastThemeSent = "";
+    sendThemeToServiceWorker();
+  });
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+    navigator.serviceWorker.register("service-worker.js")
+      .then(() => sendThemeToServiceWorker())
+      .catch(() => {});
   });
 }
 </script>

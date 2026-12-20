@@ -57,8 +57,16 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   **niet** in een back-up-export. Een afspraak verwijderen ruimt de foto op.
 - Thema-presets **Neon / Minimal / Speels** naast de handmatige
   kleurkeuze (per toestel).
-- Licht/donker-modus en keuze uit SmartShop-pastelkleuren voor achtergrond
-  en rand/balk (per toestel)
+- Licht/donker-modus en keuze uit het volledige SmartShop-pastelpallet
+  (31 kleuren) voor achtergrond en rand/balk, plus een vrije kleurkiezer
+  voor beide (per toestel). De tekst op de balk en primaire knoppen wordt
+  automatisch donker of wit op basis van het contrast met de randkleur.
+  De gekozen kleuren gaan ook naar de service
+  worker, die ze als `theme_color`/`background_color` in het geserveerde
+  `manifest.json` zet, zodat de Android-systeembalken van de
+  geïnstalleerde app de randkleur volgen. Android leest dat manifest bij
+  installatie en bij periodieke app-updates, dus een kleurwissel kan pas
+  later (of na opnieuw installeren) in de onderste balk zichtbaar worden.
 - Installeerbaar als app (PWA) en offline bruikbaar na het eerste bezoek
 - App-icoon: turquoise KGB-schild met kalender (`icon.svg`, pure vector,
   dus scherp op elk formaat en als maskable icoon bruikbaar)

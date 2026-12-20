@@ -1,6 +1,86 @@
 "use strict";
-const CACHE = "smartcalendar-v15";
+const CACHE = "smartcalendar-v16";
+/* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
+   herstart van de service worker en een versie-update overleven. */
+const THEME_CACHE = "smartcalendar-theme";
 const ASSETS = ["./", "index.html", "manifest.json", "icon.svg"];
+
+/* De onderste Android-systeembalk van een geïnstalleerde PWA krijgt zijn
+   kleur uit theme_color in manifest.json, niet uit de pagina. Daarom
+   stuurt de pagina de gekozen rand- en achtergrondkleur hierheen en
+   serveert deze worker manifest.json met die kleuren erin. Android
+   leest dat manifest bij installatie en bij periodieke app-updates. */
+const THEME_KEY = new URL("theme-colors.json", self.registration.scope).href;
+const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+async function saveThemeColors(border, bg) {
+  if (!HEX_COLOR.test(border || "") || !HEX_COLOR.test(bg || "")) return false;
+  const cache = await caches.open(THEME_CACHE);
+  await cache.put(THEME_KEY, new Response(
+    JSON.stringify({ border: border.toUpperCase(), bg: bg.toUpperCase() }),
+    { headers: { "Content-Type": "application/json" } }
+  ));
+  return true;
+}
+
+async function loadThemeColors() {
+  try {
+    const cache = await caches.open(THEME_CACHE);
+    const res = await cache.match(THEME_KEY);
+    if (!res) return null;
+    const data = await res.json();
+    if (data && HEX_COLOR.test(data.border || "") && HEX_COLOR.test(data.bg || ""))
+      return { border: data.border.toUpperCase(), bg: data.bg.toUpperCase() };
+  } catch { /* geen bewaarde kleuren: statisch manifest gebruiken */ }
+  return null;
+}
+
+self.addEventListener("message", (event) => {
+  const data = event.data;
+  if (data && data.type === "smartcalendar-theme")
+    event.waitUntil(saveThemeColors(data.border, data.bg));
+});
+
+function manifestResponse(manifest, colors) {
+  if (colors) {
+    manifest.theme_color = colors.border;
+    manifest.background_color = colors.bg;
+  }
+  return new Response(JSON.stringify(manifest), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/manifest+json; charset=utf-8",
+      "Cache-Control": "no-cache, no-store, must-revalidate"
+    }
+  });
+}
+
+/* Manifest altijd vers van het netwerk (nooit cache-first en het
+   gethemede resultaat wordt nergens gecachet), zodat een kleurwissel
+   meteen in het manifest staat dat Android bij een update ophaalt.
+   Offline of bij een netwerkfout: het geprecachete statische manifest,
+   alsnog met de bewaarde kleuren erin als die er zijn. */
+async function handleManifest(req) {
+  const colors = await loadThemeColors();
+  let networkRes = null;
+  try {
+    networkRes = await fetch(req.url, { cache: "no-store", credentials: "same-origin" });
+  } catch { /* offline: hieronder terugvallen op de cache */ }
+  if (networkRes && networkRes.ok) {
+    const manifest = await networkRes.clone().json().catch(() => null);
+    if (manifest && typeof manifest === "object") return manifestResponse(manifest, colors);
+    return networkRes;
+  }
+  const cached = await caches.match("manifest.json", { ignoreSearch: true });
+  if (cached) {
+    if (!colors) return cached;
+    const manifest = await cached.clone().json().catch(() => null);
+    if (manifest && typeof manifest === "object") return manifestResponse(manifest, colors);
+    return cached;
+  }
+  if (networkRes) return networkRes;
+  return Response.error();
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -13,7 +93,9 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== CACHE && k !== THEME_CACHE)
+          .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -24,6 +106,12 @@ self.addEventListener("fetch", (event) => {
   // Synchronisatie-API nooit cachen: altijd rechtstreeks naar het netwerk.
   if (url.pathname.startsWith("/api/")) return;
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
+  // Manifest apart afhandelen, vóór de generieke network-first logica,
+  // zodat er nooit een gethemed manifest in de gewone cache belandt.
+  if (url.pathname.endsWith("/manifest.json")) {
+    event.respondWith(handleManifest(req));
+    return;
+  }
   event.respondWith(
     fetch(req)
       .then((res) => {
