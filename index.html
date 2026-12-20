@@ -1095,6 +1095,12 @@ function occurrencesInRange(rangeStart, rangeEnd, includeHolidays){
     String(a.ev.title).localeCompare(String(b.ev.title), "nl"));
   return out;
 }
+/* Generieke Google-notitie verbergen; echte notities blijven staan. */
+function visibleGoogleNotes(notes){
+  return String(notes || "").split(/\r?\n/)
+    .filter(line => !/^\s*this\s+is\s+an\s+event\s+reminder\.?\s*$/i.test(line))
+    .join("\n").trim();
+}
 function timeLabel(ev){
   if(ev.allDay) return "Hele dag";
   return ev.end ? `${ev.start}–${ev.end}` : (ev.start || "");
@@ -1124,10 +1130,11 @@ function eventButton(occ, withDate){
   const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
     .filter(Boolean).join(" · ");
   if(ev.google){
+    const notes = visibleGoogleNotes(ev.notes);
     return `<div class="event google">
       <span class="grow"><strong>${esc(ev.title)}</strong>
       <span class="meta">${esc(meta)}</span>
-      ${ev.notes ? `<span class="meta">${esc(ev.notes.slice(0, 200))}</span>` : ""}
+      ${notes ? `<span class="meta">${esc(notes.slice(0, 200))}</span>` : ""}
       <span class="cat">Google</span></span>
     </div>`;
   }
@@ -1299,9 +1306,32 @@ function renderSelected(){
   $("#selectedDay").innerHTML = warningsHTML(selected) + eventListHTML(list, "Niets gepland op deze dag.", false) +
     `<p style="margin:12px 0 0"><button type="button" class="btn small primary" data-add-on="${dateKey(selected)}">Afspraak op deze dag</button></p>`;
 }
+/* Komende lijst ontlasten: max 2 voorkomens per herhalende reeks.
+   Google op titel (7u- en 17u-reeks delen de titel), lokale herhalende
+   afspraken op id. Niet-herhalende afspraken/taken/feestdagen onbeperkt.
+   De kalender zelf (maand/week/dag) blijft alles tonen. */
+function capUpcoming(list){
+  const counts = new Map();
+  const out = [];
+  for(const occ of list){
+    const ev = occ.ev;
+    let key = null;
+    if(ev.google) key = "google:" + String(ev.title || "").trim().toLowerCase();
+    else if(!ev.task && !ev.holiday && ev.repeat && ev.repeat !== "none")
+      key = "event:" + ev.id;
+    if(key){
+      const seen = counts.get(key) || 0;
+      if(seen >= 2) continue;
+      counts.set(key, seen + 1);
+    }
+    out.push(occ);
+    if(out.length >= 8) break;
+  }
+  return out;
+}
 function renderUpcoming(){
   const today = startOfDay(new Date());
-  const list = occurrencesInRange(today, addDays(today, 30), true).slice(0, 8);
+  const list = capUpcoming(occurrencesInRange(today, addDays(today, 30), true));
   $("#upcoming").innerHTML = eventListHTML(
     list, "Geen komende afspraken of taken in de volgende 30 dagen.", true);
 }
@@ -1314,7 +1344,9 @@ function renderSearch(){
   const seen = new Set(), results = [];
   for(const o of all){
     if(o.ev.task) continue; /* taken staan hieronder apart, met vinkje */
-    const hay = [o.ev.title,o.ev.location,o.ev.notes,o.ev.category].join(" ").toLowerCase();
+    const hay = [o.ev.title,o.ev.location,
+      o.ev.google ? visibleGoogleNotes(o.ev.notes) : o.ev.notes,
+      o.ev.category].join(" ").toLowerCase();
     if(hay.includes(q) && !seen.has(o.ev.id + dateKey(o.date))){
       seen.add(o.ev.id + dateKey(o.date));
       results.push(o);
@@ -1538,8 +1570,14 @@ $("#deleteEventBtn").addEventListener("click", () => {
   renderAll();
   toast("Afspraak verwijderd.");
 });
+let eventSubmitting = false;
 $("#eventForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  /* Dubbel tikken mag geen tweede kopie aanmaken terwijl de eerste
+     verwerking (o.a. foto bewaren) nog loopt. */
+  if(eventSubmitting) return;
+  eventSubmitting = true;
+  try{
   const title = $("#eventTitle").value.trim();
   const date = $("#eventDate").value;
   if(!title || !parseDate(date)){ toast("Vul een titel en een geldige datum in."); return; }
@@ -1587,6 +1625,7 @@ $("#eventForm").addEventListener("submit", async (e) => {
   closeDialog();
   renderAll();
   checkReminders();
+  }finally{ eventSubmitting = false; }
 });
 
 document.addEventListener("click", (e) => {
@@ -1692,8 +1731,12 @@ $("#holidaysToggle").addEventListener("change", (e) => {
   renderCalendar(); renderSelected(); renderUpcoming(); renderSearch();
 });
 
+let taskSubmitting = false;
 $("#taskForm").addEventListener("submit", (e) => {
   e.preventDefault();
+  if(taskSubmitting) return;
+  taskSubmitting = true;
+  try{
   const title = $("#taskTitle").value.trim();
   if(!title){ toast("Vul eerst een taak in."); $("#taskTitle").focus(); return; }
   const task = {id:uid(), title, date:$("#taskDate").value || "", done:false,
@@ -1705,6 +1748,7 @@ $("#taskForm").addEventListener("submit", (e) => {
   $("#taskTitle").value = ""; $("#taskDate").value = "";
   renderAll();
   toast(task.date ? "Taak toegevoegd en in de kalender gezet." : "Taak toegevoegd.");
+  }finally{ taskSubmitting = false; }
 });
 
 /* Back-up export/import */
@@ -1956,7 +2000,137 @@ function cleanSettingData(data){
     updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
   };
 }
-const APP_VERSION = "v14";
+
+/* Exacte duplicaten opruimen. Bij het koppelen van een tweede toestel
+   worden lokale items samengevoegd; stond dezelfde afspraak/taak daar
+   al lokaal (ander id), dan staat ze daarna dubbel. applyServerItem
+   ontdubbelt alleen op id, dus ruimen we hier op inhoud op.
+   Keeper-keuze is deterministisch op gesynchroniseerde data alleen
+   (kleinste updatedAt, daarna kleinste id), zodat beide toestellen
+   dezelfde kopie houden en nooit allebei een andere verwijderen.
+   Verwijderde kopieën krijgen een tombstone die nieuwer is dan de
+   kopie zelf, zodat een latere pull van de oude kopie hem niet
+   terugbrengt en de verwijdering naar het andere toestel synct.
+   Google- en feestdaglaag worden niet aangeraakt (geen lokale items). */
+function eventDuplicateKey(ev){
+  const c = cleanEventData(ev);
+  return JSON.stringify([c.title.trim(), c.date, c.allDay, c.start, c.end,
+    c.category, c.repeat, c.reminder, c.location.trim(), c.notes.trim()]);
+}
+function taskDuplicateKey(task){
+  const c = cleanTaskData(task);
+  return JSON.stringify([c.title.trim(), c.date, c.done]);
+}
+function duplicateGroups(list, keyFn){
+  const byKey = new Map();
+  for(const item of list){
+    if(!item || typeof item.id !== "string" || !item.id) continue;
+    const key = keyFn(item);
+    if(!byKey.has(key)) byKey.set(key, []);
+    byKey.get(key).push(item);
+  }
+  const groups = [];
+  for(const items of byKey.values()){
+    /* Zelfde id twee keer in de lijst is geen duplicaat met een ander
+       id: alleen de nieuwste vermelding telt mee, zonder tombstone
+       (een tombstone op dat id zou de keeper zelf verwijderen). */
+    const byId = new Map();
+    for(const item of items){
+      const prev = byId.get(item.id);
+      const stamp = Number.isFinite(item.updatedAt) ? item.updatedAt : 1;
+      if(!prev || stamp > (Number.isFinite(prev.updatedAt) ? prev.updatedAt : 1))
+        byId.set(item.id, item);
+    }
+    const unique = [...byId.values()];
+    if(unique.length < 2) continue;
+    unique.sort((a, b) =>
+      ((Number.isFinite(a.updatedAt) ? a.updatedAt : 1) -
+       (Number.isFinite(b.updatedAt) ? b.updatedAt : 1)) ||
+      String(a.id).localeCompare(String(b.id)));
+    groups.push({keeper:unique[0], copies:unique.slice(1)});
+  }
+  return groups;
+}
+/* Zelfde id twee keer in de lokale lijst (bv. via een import): alleen
+   de nieuwste vermelding houden, zonder tombstone. */
+function collapseSameId(list){
+  const byId = new Map();
+  const withoutId = [];
+  for(const item of list){
+    if(!item || typeof item.id !== "string" || !item.id){ withoutId.push(item); continue; }
+    const prev = byId.get(item.id);
+    const stamp = Number.isFinite(item.updatedAt) ? item.updatedAt : 1;
+    if(!prev || stamp > (Number.isFinite(prev.updatedAt) ? prev.updatedAt : 1))
+      byId.set(item.id, item);
+  }
+  return byId.size + withoutId.length === list.length
+    ? list : [...byId.values(), ...withoutId];
+}
+let dedupePromise = null;
+function dedupeExactDuplicates(){
+  if(dedupePromise) return dedupePromise;
+  dedupePromise = (async () => {
+    try{
+      const collapsedEvents = collapseSameId(events);
+      if(collapsedEvents !== events){ events = collapsedEvents; save(KEYS.events, events); }
+      const collapsedTasks = collapseSameId(tasks);
+      if(collapsedTasks !== tasks){ tasks = collapsedTasks; save(KEYS.tasks, tasks); }
+      const eventGroups = duplicateGroups(events, eventDuplicateKey);
+      const taskGroups = duplicateGroups(tasks, taskDuplicateKey);
+      if(!eventGroups.length && !taskGroups.length) return 0;
+      /* Foto's eerst veiligstellen: heeft een te verwijderen kopie een
+         foto en de keeper niet, kopieer die dan naar de keeper. */
+      if(eventGroups.length){
+        await refreshPhotoIds();
+        for(const group of eventGroups){
+          if(!photoIds.has(group.keeper.id)){
+            const withPhoto = group.copies.find(copy => photoIds.has(copy.id));
+            if(withPhoto){
+              try{
+                const rec = await photoStore("readonly",
+                  (store) => store.get(withPhoto.id));
+                if(rec && rec.blob) await savePhoto(group.keeper.id, rec.blob);
+              }catch{ /* foto-kopie mislukt: opruiming gaat toch door */ }
+            }
+          }
+          for(const copy of group.copies) await deletePhoto(copy.id);
+        }
+      }
+      let removed = 0;
+      const removeIds = (groups) =>
+        new Set(groups.flatMap(g => g.copies.map(copy => copy.id)));
+      if(eventGroups.length){
+        const ids = removeIds(eventGroups);
+        events = events.filter(ev => !ids.has(ev.id));
+        save(KEYS.events, events);
+      }
+      if(taskGroups.length){
+        const ids = removeIds(taskGroups);
+        tasks = tasks.filter(t => !ids.has(t.id));
+        save(KEYS.tasks, tasks);
+      }
+      for(const [type, groups] of [["event", eventGroups], ["task", taskGroups]]){
+        for(const group of groups){
+          for(const copy of group.copies){
+            recordTombstone(type, copy.id, nextUpdatedAt(copy.updatedAt));
+            /* schedule=false: tijdens sync pakt de bestaande ronde dit
+               op; bij opstarten synct de geplande openingssync het mee.
+               Zo ontstaat geen sync-lus. */
+            markDirty(type, copy.id, false);
+            removed++;
+          }
+        }
+      }
+      return removed;
+    }catch{
+      /* Opruiming mag renderen/synchroniseren nooit blokkeren; een
+         volgende sync of heropening probeert het opnieuw. */
+      return 0;
+    }
+  })().finally(() => { dedupePromise = null; });
+  return dedupePromise;
+}
+const APP_VERSION = "v15";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;
@@ -2167,6 +2341,9 @@ async function syncNow(manual = false, full = false){
     for(let round = 0; round < 4; round++){
       await pushDirty(cryptoKey);
       await pullChanges(cryptoKey, doFull && round === 0);
+      /* Na de merge exacte duplicaten opruimen; de tombstones gaan in
+         de volgende ronde mee naar de server. */
+      await dedupeExactDuplicates();
       if(!dirtyQueue.length) break;
     }
     if(syncSkipped){
@@ -2475,13 +2652,19 @@ function checkReminders(){
   if(changed) save(KEYS.notified, notified);
 }
 
-rolloverTasks();
-refreshPhotoIds().then(() => renderAll());
-renderAll();
-checkReminders();
+/* Eerst exacte duplicaten opruimen (bestaande dubbele afspraken zijn
+   dan meteen weg, ook offline), daarna pas renderen en synchroniseren;
+   de openingssync verstuurt de tombstones naar het andere toestel. */
+(async () => {
+  await dedupeExactDuplicates();
+  rolloverTasks();
+  await refreshPhotoIds();
+  renderAll();
+  checkReminders();
+  if(syncConfig) setTimeout(() => { syncNow(false, true); }, 500);
+  setTimeout(() => { refreshGoogle(false); }, 1200);
+})();
 setInterval(checkReminders, 30000);
-if(syncConfig) setTimeout(() => { syncNow(false, true); }, 500);
-setTimeout(() => { refreshGoogle(false); }, 1200);
 setInterval(() => { refreshGoogle(false); }, 30*60000);
 setInterval(() => { syncNow(false); }, 60000);
 document.addEventListener("visibilitychange", () => {

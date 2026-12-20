@@ -16,7 +16,11 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   - herhaling: dagelijks, wekelijks, maandelijks of jaarlijks
     (jaarlijks is handig voor verjaardagen)
   - herinnering: op tijd, 15 minuten, 1 uur of 1 dag vooraf
-- Komende afspraken (volgende 30 dagen) en zoeken in afspraken
+- Komende afspraken (volgende 30 dagen) en zoeken in afspraken. In de
+  komende-lijst staan maximaal 2 voorkomens per herhalende reeks (bij
+  Google-afspraken per titel, zodat een medicatie van 2x per dag de lijst
+  niet vult); de kalender zelf toont altijd alles. De generieke
+  Google-notitie "This is an event reminder" wordt niet getoond.
 - Belgische feestdagen als aparte alleen-lezen laag (inclusief Kerstavond
   en Tweede kerstdag; beweeglijke dagen via paasberekening). Aan/uit via
   *Instellingen & back-up → Belgische feestdagen tonen*. Feestdagen worden
@@ -100,6 +104,11 @@ Alleen afspraken en taken synchroniseren. Kleuren, thema en andere
 voorkeuren blijven per toestel. Offline wijzigingen blijven in een lokale
 wachtrij staan en synchroniseren zodra er weer verbinding is.
 Verwijderingen synchroniseren mee via een verwijdermarkering (tombstone).
+Exacte duplicaten (dezelfde afspraak of taak die op twee toestellen
+apart was aangemaakt en bij het koppelen dubbel terechtkwam) worden
+automatisch opgeruimd: één kopie blijft, de verwijdering van de andere
+synchroniseert mee. Een foto op een verwijderde kopie verhuist eerst
+naar de kopie die blijft.
 
 ### Privacy en versleuteling
 
