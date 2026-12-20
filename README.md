@@ -32,7 +32,11 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   bewaard). Google-afspraken verschijnen als blauwe "Google"-laag
   (aan/uit per toestel), zijn niet bewerkbaar en geven geen melding.
   Deel de geheime link met niemand.
-- Takenlijst met afvinken en optionele datum. Open taken met een datum in
+- Takenlijst met afvinken en optionele datum. Taken mét datum verschijnen
+  ook in de kalender zelf (maand/week/dag, geselecteerde dag en komende
+  lijst) als turquoise taak-item met vinkje; afvinken kan daar ook en
+  synchroniseert mee. Taken zonder datum blijven alleen in de takenlijst.
+  Open taken met een datum in
   het verleden worden bij het openen automatisch naar vandaag verplaatst
   (uit te zetten via *Instellingen & back-up → Open taken meenemen naar
   vandaag*; standaard aan). Zo'n verplaatsing synchroniseert als gewone

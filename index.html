@@ -99,6 +99,8 @@ h3{font-size:1rem;margin:0 0 8px}
 .more{font-size:.76rem;color:var(--muted);font-weight:700;padding:2px 4px}
 .chip.holiday-chip{background:var(--holiday);color:var(--holiday-text);border-left:4px solid var(--holiday-line);cursor:default}
 .chip.google-chip{background:#BBDEFB;color:#0d2b45;border-left:4px solid #1e88e5;cursor:default}
+.chip.task-chip{background:#B2EBF2;color:#06333a;border-left:4px solid #00838f}
+.chip.task-chip.done{opacity:.55;text-decoration:line-through}
 @media(max-width:560px){
   .day-cell{min-height:70px;padding:3px}
   .chip{font-size:.68rem;padding:2px 4px}
@@ -119,6 +121,10 @@ h3{font-size:1rem;margin:0 0 8px}
 .event.holiday .cat{background:var(--holiday);color:var(--holiday-text)}
 .event.google{border-left-color:#1e88e5;cursor:default}
 .event.google .cat{background:#BBDEFB;color:#0d2b45}
+.event.task-event{border-left-color:#00838f;cursor:default}
+.event.task-event .cat{background:#B2EBF2;color:#06333a}
+.event.task-event input[type="checkbox"]{width:24px;height:24px;flex:0 0 auto;accent-color:#00838f}
+.event.task-event.done strong{text-decoration:line-through;color:var(--muted)}
 .task-form{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
 .task{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card-2);margin-bottom:8px}
 .task input[type="checkbox"]{width:24px;height:24px;flex:0 0 auto;margin-top:2px;accent-color:#c2185b}
@@ -221,7 +227,7 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
 
     <aside>
       <section class="panel" aria-labelledby="upcomingTitle">
-        <h2 id="upcomingTitle">Komende afspraken</h2>
+        <h2 id="upcomingTitle">Komende afspraken en taken</h2>
         <div id="upcoming"></div>
       </section>
 
@@ -1034,9 +1040,20 @@ function occurrencesInRange(rangeStart, rangeEnd, includeHolidays){
       if(d >= rangeStart) out.push({ev, date:d});
     }
   }
+  /* Taken mét datum verschijnen ook in de kalender (maand/week/dag/
+     komende), als eigen herkenbare laag met vinkje. Taken zonder datum
+     blijven alleen in de takenlijst. Geen herinnering: ev.reminder
+     ontbreekt, dus checkReminders slaat ze over. */
+  for(const t of tasks){
+    if(!t.date) continue;
+    const d = parseDate(t.date);
+    if(!d || d < rangeStart || d > rangeEnd) continue;
+    out.push({ev:{id:t.id, title:t.title, task:true, done:!!t.done,
+      allDay:true, category:"Taken", date:t.date}, date:d});
+  }
   out.push(...googleOccurrencesInRange(rangeStart, rangeEnd));
   if(includeHolidays) out.push(...holidaysInRange(rangeStart, rangeEnd));
-  const rank = (o) => o.ev.holiday ? 0 : o.ev.allDay ? 1 : 2;
+  const rank = (o) => o.ev.holiday ? 0 : o.ev.task ? 2 : o.ev.allDay ? 1 : 3;
   out.sort((a,b) =>
     dateKey(a.date).localeCompare(dateKey(b.date)) ||
     rank(a) - rank(b) ||
@@ -1057,6 +1074,17 @@ function eventButton(occ, withDate){
       <strong>${esc(ev.title)}</strong>
       <span class="meta">${esc(meta)}</span>
       <span class="cat">Feestdag</span>
+    </div>`;
+  }
+  if(ev.task){
+    const meta = [withDate ? fmtShort.format(occ.date) : "", ev.done ? "Afgevinkt" : "Taak"]
+      .filter(Boolean).join(" · ");
+    return `<div class="event task-event ${ev.done ? "done" : ""}">
+      <input type="checkbox" data-task-toggle="${esc(ev.id)}" ${ev.done ? "checked" : ""}
+        aria-label="Taak afvinken: ${esc(ev.title)}">
+      <span class="grow"><strong>${esc(ev.title)}</strong>
+      <span class="meta">${esc(meta)}</span>
+      <span class="cat">Taak</span></span>
     </div>`;
   }
   const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
@@ -1118,7 +1146,7 @@ function periodLabel(){
 /* Moodmeter en reistijd-/conflictcheck (uit Full Option Agenda) */
 function moodForDay(day){
   const key = dateKey(day);
-  const appts = occurrencesInRange(day, day, false).length;
+  const appts = occurrencesInRange(day, day, false).filter(o => !o.ev.task).length;
   const open = tasks.filter(t => !t.done && (!t.date || t.date <= key)).length;
   const total = appts + open;
   const level = total < 5 ? "Ontspannen" : total < 9 ? "Druk" : "Overvol";
@@ -1141,7 +1169,7 @@ function minutesOf(t){
 }
 function dayWarnings(day){
   const timed = occurrencesInRange(day, day, false)
-    .filter(o => !o.ev.allDay && minutesOf(o.ev.start) !== null)
+    .filter(o => !o.ev.task && !o.ev.allDay && minutesOf(o.ev.start) !== null)
     .map(o => ({ev:o.ev, start:minutesOf(o.ev.start),
       end:minutesOf(o.ev.end) !== null && minutesOf(o.ev.end) > minutesOf(o.ev.start)
         ? minutesOf(o.ev.end) : minutesOf(o.ev.start) + 60}))
@@ -1196,6 +1224,11 @@ function renderCalendar(){
             const glabel = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
             return `<span class="chip google-chip" title="Google: ${esc(glabel)}">${esc(glabel)}</span>`;
           }
+          if(o.ev.task){
+            const tlabel = `${o.ev.done ? "✓" : "☐"} ${o.ev.title}`;
+            return `<button type="button" class="chip task-chip ${o.ev.done ? "done" : ""}"
+              data-select-day="${key}" title="Taak: ${esc(o.ev.title)}">${esc(tlabel)}</button>`;
+          }
           const color = CATEGORIES[o.ev.category] || "#F8BBD0";
           const label = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
           return `<button type="button" class="chip" data-edit="${esc(o.ev.id)}"
@@ -1236,7 +1269,7 @@ function renderUpcoming(){
   const today = startOfDay(new Date());
   const list = occurrencesInRange(today, addDays(today, 30), true).slice(0, 8);
   $("#upcoming").innerHTML = eventListHTML(
-    list, "Geen komende afspraken in de volgende 30 dagen.", true);
+    list, "Geen komende afspraken of taken in de volgende 30 dagen.", true);
 }
 function renderSearch(){
   const q = $("#searchInput").value.trim().toLowerCase();
@@ -1246,6 +1279,7 @@ function renderSearch(){
   const all = occurrencesInRange(addDays(today,-365), addDays(today,730), true);
   const seen = new Set(), results = [];
   for(const o of all){
+    if(o.ev.task) continue; /* taken staan hieronder apart, met vinkje */
     const hay = [o.ev.title,o.ev.location,o.ev.notes,o.ev.category].join(" ").toLowerCase();
     if(hay.includes(q) && !seen.has(o.ev.id + dateKey(o.date))){
       seen.add(o.ev.id + dateKey(o.date));
@@ -1258,6 +1292,8 @@ function renderSearch(){
   const taskHTML = taskHits.length
     ? `<h3 style="margin:12px 0 6px">Taken</h3>` + taskHits.map(t => `
       <div class="task ${t.done ? "done" : ""}">
+        <input type="checkbox" data-task-toggle="${esc(t.id)}" ${t.done ? "checked" : ""}
+          aria-label="Taak afvinken: ${esc(t.title)}">
         <div class="grow">
           <div class="task-title">${esc(t.title)}</div>
           ${t.date && parseDate(t.date) ? `<div class="muted">${esc(fmtShort.format(parseDate(t.date)))}</div>` : ""}
@@ -1564,7 +1600,7 @@ document.addEventListener("click", (e) => {
       recordTombstone("task", task.id, nextUpdatedAt(task.updatedAt));
       markDirty("task", task.id);
     }
-    save(KEYS.tasks, tasks); renderTasks(); toast("Taak verwijderd.");
+    save(KEYS.tasks, tasks); renderAll(); toast("Taak verwijderd.");
   }
 });
 document.addEventListener("change", (e) => {
@@ -1574,7 +1610,7 @@ document.addEventListener("change", (e) => {
     if(t){
       t.done = box.checked;
       t.updatedAt = nextUpdatedAt(t.updatedAt);
-      save(KEYS.tasks, tasks); renderTasks(); markDirty("task", t.id);
+      save(KEYS.tasks, tasks); renderAll(); markDirty("task", t.id);
     }
   }
 });
@@ -1612,7 +1648,7 @@ $("#rolloverToggle").addEventListener("change", (e) => {
   save(KEYS.settings, settings);
   if(e.target.checked){
     const moved = rolloverTasks();
-    renderTasks(); renderMood();
+    renderAll();
     if(moved) toast(`${moved} open taak${moved===1?"":"en"} naar vandaag verplaatst.`);
   }
 });
@@ -1633,8 +1669,8 @@ $("#taskForm").addEventListener("submit", (e) => {
   save(KEYS.tasks, tasks);
   markDirty("task", task.id);
   $("#taskTitle").value = ""; $("#taskDate").value = "";
-  renderTasks();
-  toast("Taak toegevoegd.");
+  renderAll();
+  toast(task.date ? "Taak toegevoegd en in de kalender gezet." : "Taak toegevoegd.");
 });
 
 /* Back-up export/import */
@@ -1886,7 +1922,7 @@ function cleanSettingData(data){
     updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
   };
 }
-const APP_VERSION = "v11";
+const APP_VERSION = "v12";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;
