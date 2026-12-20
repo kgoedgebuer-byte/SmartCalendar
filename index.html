@@ -1927,6 +1927,10 @@ async function syncFetch(path, options = {}, config = syncConfig){
   return data;
 }
 async function applyServerItem(item, cryptoKey){
+  /* Onbekend itemtype (van een nieuwere versie op een ander toestel):
+     overslaan in plaats van als taak behandelen of de sync blokkeren. */
+  if(item.type !== "event" && item.type !== "task" && item.type !== "setting")
+    return false;
   if(localUpdatedAt(item.type, item.id) > item.updated_at){
     markDirty(item.type, item.id, false);
     return false;
@@ -2012,8 +2016,10 @@ async function pushDirty(cryptoKey){
 async function pullChanges(cryptoKey){
   for(;;){
     const result = await syncFetch(`/api/sync?since=${syncConfig.lastSeq}`);
-    for(const item of result.items || [])
-      await applyServerItem(item, cryptoKey);
+    for(const item of result.items || []){
+      try{ await applyServerItem(item, cryptoKey); }
+      catch{ /* Eén onleesbaar item mag de rest van de sync niet blokkeren. */ }
+    }
     syncConfig.lastSeq = result.next_since;
     saveSyncConfig();
     if(!result.has_more) break;
