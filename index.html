@@ -98,6 +98,7 @@ h3{font-size:1rem;margin:0 0 8px}
 }
 .more{font-size:.76rem;color:var(--muted);font-weight:700;padding:2px 4px}
 .chip.holiday-chip{background:var(--holiday);color:var(--holiday-text);border-left:4px solid var(--holiday-line);cursor:default}
+.chip.google-chip{background:#BBDEFB;color:#0d2b45;border-left:4px solid #1e88e5;cursor:default}
 @media(max-width:560px){
   .day-cell{min-height:70px;padding:3px}
   .chip{font-size:.68rem;padding:2px 4px}
@@ -116,6 +117,8 @@ h3{font-size:1rem;margin:0 0 8px}
 .cat{display:inline-block;border-radius:999px;padding:1px 8px;color:#212121;font-size:.78rem;font-weight:800;background:var(--cat,#F8BBD0)}
 .event.holiday{border-left-color:var(--holiday-line);cursor:default}
 .event.holiday .cat{background:var(--holiday);color:var(--holiday-text)}
+.event.google{border-left-color:#1e88e5;cursor:default}
+.event.google .cat{background:#BBDEFB;color:#0d2b45}
 .task-form{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
 .task{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px;background:var(--card-2);margin-bottom:8px}
 .task input[type="checkbox"]{width:24px;height:24px;flex:0 0 auto;margin-top:2px;accent-color:#c2185b}
@@ -302,7 +305,25 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
             <button class="btn small" id="cancelLinkBtn" type="button">Annuleren</button>
           </div>
         </form>
-        <p class="muted">Alleen afspraken en taken synchroniseren, versleuteld op dit toestel. Kleuren en voorkeuren blijven per toestel.</p>
+        <p class="muted">Afspraken, taken en de Google Agenda-link hieronder synchroniseren versleuteld op dit toestel. Kleuren en voorkeuren blijven per toestel.</p>
+
+        <h3 style="margin-top:14px">Google Agenda (alleen-lezen)</h3>
+        <p class="muted">Toon je Google-afspraken mee in SmartCalendar. Aanpassen doe je in Google Agenda zelf; hier zijn ze alleen-lezen en geven ze geen melding.</p>
+        <label class="checkline" style="margin:4px 0 12px"><input id="googleToggle" type="checkbox" checked> Google Agenda tonen</label>
+        <form class="sync-form" id="googleForm">
+          <div>
+            <label for="googleLinkInput">Google Agenda-link</label>
+            <input id="googleLinkInput" type="password" autocomplete="off" spellcheck="false" placeholder="Plak hier de geheime iCal-link">
+          </div>
+          <p class="muted">Zo vind je de link: open op een computer <strong>calendar.google.com</strong> → tandwiel → <strong>Instellingen</strong> → kies links je agenda → scrol naar <strong>Agenda integreren</strong> → kopieer het <strong>Geheim adres in iCal-indeling</strong>. Plak dat hier. De link wordt versleuteld gesynchroniseerd, zodat je vrouw hem automatisch ook heeft.</p>
+          <p class="muted"><strong>Waarschuwing:</strong> deel deze link met niemand en stuur er geen screenshot van. Wie de link heeft, kan je Google Agenda lezen.</p>
+          <div class="actionrow">
+            <button class="btn small primary" type="submit">Link bewaren</button>
+            <button class="btn small" id="googleRefreshBtn" type="button" hidden>Nu vernieuwen</button>
+            <button class="btn small danger" id="googleRemoveBtn" type="button" hidden>Link verwijderen</button>
+          </div>
+        </form>
+        <p class="muted" id="googleStatus" role="status"></p>
         <div class="actionrow">
           <button class="btn small" id="exportBtn" type="button">Back-up exporteren</button>
           <button class="btn small" id="importBtn" type="button">Back-up importeren</button>
@@ -411,7 +432,8 @@ const KEYS = {
   events:"smartcalendar_events_v1", tasks:"smartcalendar_tasks_v1",
   settings:"smartcalendar_settings_v1", notified:"smartcalendar_notified_v1",
   tombstones:"smartcalendar_tombstones_v1", dirty:"smartcalendar_dirty_v1",
-  sync:"smartcalendar_sync_v1"
+  sync:"smartcalendar_sync_v1", googleLink:"smartcalendar_google_link_v1",
+  googleCache:"smartcalendar_google_cache_v1"
 };
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -428,7 +450,7 @@ function save(key, value){
 }
 let events = load(KEYS.events, []);
 let tasks = load(KEYS.tasks, []);
-let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true, taskRollover:true, preset:""}, load(KEYS.settings, {}));
+let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true, showGoogle:true, taskRollover:true, preset:""}, load(KEYS.settings, {}));
 const THEME_PRESETS = {
   neon:{theme:"dark", bg:"#BBDEFB", border:"#80DEEA"},
   minimal:{theme:"light", bg:"#FFFFFF", border:"#90CAF9"},
@@ -548,6 +570,445 @@ function holidaysInRange(rangeStart, rangeEnd){
   return out;
 }
 
+/* GOOGLE-ICS-START */
+/* Google Agenda (iCal) alleen-lezen laag. De geheime link zelf staat als
+   versleuteld sync-item ("setting") in de kluis; hier wordt alleen de
+   opgehaalde ICS-tekst geparset. Google-afspraken worden nooit als eigen
+   afspraak opgeslagen, bewerkt of gesynchroniseerd en geven geen melding. */
+const GOOGLE_LINK_ID = "google-calendar-link";
+const GOOGLE_COLOR = "#90CAF9";
+let googleLink = load(KEYS.googleLink, null);
+if(!googleLink || typeof googleLink !== "object" ||
+   typeof googleLink.url !== "string" || !Number.isFinite(googleLink.updatedAt))
+  googleLink = null;
+let googleBaseEvents = [];
+let googleLastFetchAt = 0;
+let googleLastFetchUrl = "";
+let googleFetching = false;
+let googleStatusText = "";
+try{
+  const cached = load(KEYS.googleCache, null);
+  if(cached && Array.isArray(cached.events)){
+    googleBaseEvents = cached.events;
+    googleLastFetchAt = Number.isFinite(cached.fetchedAt) ? cached.fetchedAt : 0;
+    googleLastFetchUrl = typeof cached.url === "string" ? cached.url : "";
+  }
+}catch{ /* cache is optioneel */ }
+
+function validGoogleIcsUrl(raw){
+  try{
+    const u = new URL(String(raw || "").trim());
+    return u.protocol === "https:" && u.hostname === "calendar.google.com" &&
+      !u.username && !u.password && (!u.port || u.port === "443") &&
+      u.pathname.startsWith("/calendar/ical/") && u.pathname.endsWith(".ics")
+      ? u.toString() : null;
+  }catch{ return null; }
+}
+function icsUnescape(s){
+  return String(s || "")
+    .replace(/\\n/gi, "\n").replace(/\\,/g, ",")
+    .replace(/\\;/g, ";").replace(/\\\\/g, "\\").trim();
+}
+function icsParseDateValue(value, params){
+  const v = String(value || "").trim();
+  let m = /^(\d{4})(\d{2})(\d{2})$/.exec(v);
+  if(m) return {allDay:true, y:+m[1], mo:+m[2], d:+m[3], h:0, mi:0, s:0, tz:null};
+  m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z)?$/.exec(v);
+  if(!m) return null;
+  const tzid = params && params.TZID ? String(params.TZID).replace(/^"|"$/g, "") : null;
+  return {allDay:false, y:+m[1], mo:+m[2], d:+m[3], h:+m[4], mi:+m[5],
+    s:+(m[6] || 0), tz: m[7] ? "UTC" : tzid};
+}
+function icsWallKey(p){
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}`;
+}
+/* Offset (ms) van een tijdzone op een gegeven UTC-moment. */
+function icsTzOffsetMs(tz, utcMs){
+  try{
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone:tz, hourCycle:"h23", year:"numeric", month:"2-digit",
+      day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit"
+    }).formatToParts(new Date(utcMs));
+    const get = (t) => +(parts.find(p => p.type === t) || {}).value;
+    const asUtc = Date.UTC(get("year"), get("month")-1, get("day"),
+      get("hour") % 24, get("minute"), get("second"));
+    return asUtc - Math.floor(utcMs/1000)*1000;
+  }catch{ return 0; }
+}
+/* Wandkloktijd (in tz, UTC of lokaal) -> echt moment als Date. */
+function icsToInstant(p){
+  if(p.allDay) return new Date(p.y, p.mo-1, p.d);
+  if(!p.tz) return new Date(p.y, p.mo-1, p.d, p.h, p.mi, p.s);
+  const guess = Date.UTC(p.y, p.mo-1, p.d, p.h, p.mi, p.s);
+  if(p.tz === "UTC") return new Date(guess);
+  let utc = guess - icsTzOffsetMs(p.tz, guess);
+  utc = guess - icsTzOffsetMs(p.tz, utc);
+  return new Date(utc);
+}
+function icsAddDaysParts(p, n){
+  const d = new Date(Date.UTC(p.y, p.mo-1, p.d + n));
+  return {...p, y:d.getUTCFullYear(), mo:d.getUTCMonth()+1, d:d.getUTCDate()};
+}
+function icsDaysInMonth(y, mo){ return new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
+function icsWeekday(p){ return new Date(Date.UTC(p.y, p.mo-1, p.d)).getUTCDay(); }
+const ICS_WEEKDAYS = {SU:0, MO:1, TU:2, WE:3, TH:4, FR:5, SA:6};
+function icsParseRrule(value){
+  const rule = {};
+  for(const part of String(value || "").split(";")){
+    const eq = part.indexOf("=");
+    if(eq > 0) rule[part.slice(0, eq).toUpperCase()] = part.slice(eq+1).toUpperCase();
+  }
+  return rule.FREQ ? rule : null;
+}
+function icsParseDurationMs(value){
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/
+    .exec(String(value || "").trim().toUpperCase());
+  if(!m) return null;
+  const ms = (((+ (m[2]||0))*7 + (+(m[3]||0)))*24 + (+(m[4]||0)))*3600000 +
+    (+(m[5]||0))*60000 + (+(m[6]||0))*1000;
+  return (m[1] === "-" ? -1 : 1) * ms;
+}
+function parseIcs(text){
+  const lines = String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n")
+    .split("\n");
+  const unfolded = [];
+  for(const line of lines){
+    if((line.startsWith(" ") || line.startsWith("\t")) && unfolded.length)
+      unfolded[unfolded.length-1] += line.slice(1);
+    else unfolded.push(line);
+  }
+  const events = [];
+  let cur = null;
+  for(const line of unfolded){
+    const colon = line.indexOf(":");
+    if(colon < 0) continue;
+    const left = line.slice(0, colon), value = line.slice(colon+1);
+    const segments = left.split(";");
+    const name = segments[0].toUpperCase();
+    const params = {};
+    for(const seg of segments.slice(1)){
+      const eq = seg.indexOf("=");
+      if(eq > 0) params[seg.slice(0, eq).toUpperCase()] = seg.slice(eq+1);
+    }
+    if(name === "BEGIN" && value.trim().toUpperCase() === "VEVENT"){
+      cur = {exdates:[], rdates:[]};
+    }else if(name === "END" && value.trim().toUpperCase() === "VEVENT"){
+      if(cur && cur.start && cur.uid !== undefined) events.push(cur);
+      cur = null;
+    }else if(cur){
+      if(name === "UID") cur.uid = value.trim();
+      else if(name === "SUMMARY") cur.title = icsUnescape(value);
+      else if(name === "LOCATION") cur.location = icsUnescape(value);
+      else if(name === "DESCRIPTION") cur.notes = icsUnescape(value);
+      else if(name === "STATUS") cur.status = value.trim().toUpperCase();
+      else if(name === "DTSTART") cur.start = icsParseDateValue(value, params);
+      else if(name === "DTEND") cur.end = icsParseDateValue(value, params);
+      else if(name === "DURATION") cur.durationMs = icsParseDurationMs(value);
+      else if(name === "RRULE") cur.rrule = icsParseRrule(value);
+      else if(name === "EXDATE"){
+        for(const v of value.split(","))
+          { const p = icsParseDateValue(v, params); if(p) cur.exdates.push(p); }
+      }else if(name === "RDATE"){
+        for(const v of value.split(","))
+          { const p = icsParseDateValue(v, params); if(p) cur.rdates.push(p); }
+      }else if(name === "RECURRENCE-ID")
+        cur.recurrenceId = icsParseDateValue(value, params);
+    }
+  }
+  /* Losse exemplaren (RECURRENCE-ID) vervangen de reeks-voorkomst. */
+  const overrideKeys = new Set();
+  for(const ev of events){
+    if(ev.recurrenceId)
+      overrideKeys.add(ev.uid + "|" + icsWallKey(ev.recurrenceId) + "|" +
+        (ev.recurrenceId.tz || ""));
+  }
+  for(const ev of events) ev.overrideKeys = [...overrideKeys]
+    .filter(k => k.startsWith(ev.uid + "|"))
+    .map(k => k.slice(ev.uid.length + 1));
+  return events.filter(ev => ev.status !== "CANCELLED");
+}
+/* Voorkomsten (wandklok-delen) van één ICS-event, begrensd door het bereik. */
+function icsOccurrenceParts(ev, rangeStart, rangeEnd){
+  const start = ev.start;
+  const out = [];
+  const rangeStartMs = startOfDay(rangeStart).getTime() - 86400000;
+  const rangeEndMs = startOfDay(rangeEnd).getTime() + 2*86400000;
+  const exKeys = new Set((ev.exdates || []).map(p =>
+    icsWallKey(p) + "|" + (p.tz || "")));
+  const exInstants = new Set((ev.exdates || []).map(p =>
+    p.allDay ? "d:" + icsWallKey(p).slice(0,10) : "t:" + icsToInstant(p).getTime()));
+  const overridden = new Set(ev.overrideKeys || []);
+  function accept(p){
+    const key = icsWallKey(p) + "|" + (p.tz || "");
+    if(exKeys.has(key) || overridden.has(key)) return;
+    const instantKey = p.allDay ? "d:" + icsWallKey(p).slice(0,10)
+      : "t:" + icsToInstant(p).getTime();
+    if(exInstants.has(instantKey)) return;
+    const ms = icsToInstant(p).getTime();
+    if(ms >= rangeStartMs && ms <= rangeEndMs) out.push(p);
+  }
+  for(const p of ev.rdates || []) accept({...start, ...p, allDay:start.allDay});
+  const rule = ev.rrule;
+  if(!rule){ accept(start); return out; }
+  const freq = rule.FREQ;
+  const interval = Math.max(1, parseInt(rule.INTERVAL || "1", 10) || 1);
+  const count = rule.COUNT ? parseInt(rule.COUNT, 10) : Infinity;
+  let untilMs = Infinity, untilDateKey = null;
+  if(rule.UNTIL){
+    const up = icsParseDateValue(rule.UNTIL, {});
+    if(up){
+      if(up.allDay) untilDateKey = icsWallKey(up).slice(0,10);
+      else untilMs = icsToInstant(up).getTime();
+    }
+  }
+  const byday = rule.BYDAY ? rule.BYDAY.split(",").map(s => {
+    const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(s.trim());
+    return m ? {ord:m[1] ? parseInt(m[1],10) : null, day:ICS_WEEKDAYS[m[2]]} : null;
+  }).filter(Boolean) : null;
+  const bymonthday = rule.BYMONTHDAY
+    ? rule.BYMONTHDAY.split(",").map(s => parseInt(s,10)).filter(Number.isFinite)
+    : null;
+  const bymonth = rule.BYMONTH
+    ? rule.BYMONTH.split(",").map(s => parseInt(s,10)).filter(n => n>=1 && n<=12)
+    : null;
+  let generated = 0;
+  /* Tel alleen echte reeks-voorkomsten voor COUNT (vóór EXDATE). */
+  function consider(p){
+    if(generated >= count) return false;
+    const key = icsWallKey(p).slice(0,10);
+    if(untilDateKey && key > untilDateKey) return false;
+    if(icsToInstant(p).getTime() > untilMs) return false;
+    generated++;
+    accept(p);
+    return generated < count;
+  }
+  const startKey = icsWallKey(start);
+  if(freq === "DAILY"){
+    for(let i=0; i<20000; i++){
+      const p = icsAddDaysParts(start, i*interval);
+      if(icsToInstant(p).getTime() > rangeEndMs && i > 0 &&
+         icsWallKey(p).slice(0,10) > dateKey(rangeEnd)) {
+        /* COUNT/UNTIL kunnen eerder stoppen; voorbij bereik is genoeg. */
+        if(!untilDateKey && untilMs === Infinity && count === Infinity) break;
+        if(icsToInstant(p).getTime() > Math.min(untilMs, rangeEndMs) &&
+           generated >= count) break;
+        if(icsToInstant(p).getTime() > rangeEndMs && count === Infinity) break;
+        if(untilDateKey && icsWallKey(p).slice(0,10) > untilDateKey) break;
+        if(icsToInstant(p).getTime() > untilMs) break;
+      }
+      if(byday && !byday.some(b => b.day === icsWeekday(p))){
+        if(icsToInstant(p).getTime() > rangeEndMs) break;
+        continue;
+      }
+      if(!consider(p)) break;
+      if(icsToInstant(p).getTime() > rangeEndMs && count === Infinity) break;
+    }
+  }else if(freq === "WEEKLY"){
+    const days = byday && byday.length
+      ? [...new Set(byday.map(b => b.day))].sort((a,b) => ((a+6)%7) - ((b+6)%7))
+      : [icsWeekday(start)];
+    const firstMonday = icsAddDaysParts(start, -((icsWeekday(start)+6)%7));
+    outer:
+    for(let w=0; w<3000; w++){
+      const monday = icsAddDaysParts(firstMonday, w*7*interval);
+      if(icsToInstant(monday).getTime() > rangeEndMs + 7*86400000 &&
+         count === Infinity) break;
+      for(const day of days){
+        const p = icsAddDaysParts(monday, (day+6)%7);
+        if(icsWallKey(p) < startKey) continue;
+        if(!consider(p)) break outer;
+      }
+      if(icsToInstant(monday).getTime() > rangeEndMs && count === Infinity) break;
+      if(untilDateKey && icsWallKey(monday).slice(0,10) > untilDateKey) break;
+      if(icsToInstant(monday).getTime() > untilMs) break;
+    }
+  }else if(freq === "MONTHLY" || freq === "YEARLY"){
+    const monthsStep = freq === "MONTHLY" ? interval : 12*interval;
+    outer2:
+    for(let i=0; i<2400; i++){
+      const totalMonths = (start.y*12 + (start.mo-1)) + i*monthsStep;
+      const y = Math.floor(totalMonths/12), mo = totalMonths%12 + 1;
+      const monthList = freq === "YEARLY" && bymonth ? bymonth : [mo];
+      for(const m of monthList){
+        const yy = freq === "YEARLY" && bymonth ? start.y + i*interval : y;
+        const dim = icsDaysInMonth(yy, m);
+        let dayNums = [];
+        if(bymonthday){
+          dayNums = bymonthday.map(d => d > 0 ? d : dim + d + 1)
+            .filter(d => d >= 1 && d <= dim);
+        }else if(byday && byday.length){
+          for(const b of byday){
+            if(b.ord === null){
+              for(let d=1; d<=dim; d++)
+                if(icsWeekday({...start,y:yy,mo:m,d}) === b.day) dayNums.push(d);
+            }else if(b.ord > 0){
+              let seen = 0;
+              for(let d=1; d<=dim; d++)
+                if(icsWeekday({...start,y:yy,mo:m,d}) === b.day && ++seen === b.ord)
+                  dayNums.push(d);
+            }else{
+              let seen = 0;
+              for(let d=dim; d>=1; d--)
+                if(icsWeekday({...start,y:yy,mo:m,d}) === b.day && ++seen === -b.ord)
+                  dayNums.push(d);
+            }
+          }
+        }else{
+          dayNums = [Math.min(start.d, dim)];
+        }
+        dayNums = [...new Set(dayNums)].sort((a,b) => a-b);
+        for(const d of dayNums){
+          const p = {...start, y:yy, mo:m, d};
+          if(icsWallKey(p) < startKey) continue;
+          if(!consider(p)) break outer2;
+        }
+      }
+      const probe = {...start, y, mo, d:1};
+      if(icsToInstant(probe).getTime() > rangeEndMs && count === Infinity) break;
+      if(untilDateKey && icsWallKey(probe).slice(0,10) > untilDateKey &&
+         i > 0) break;
+      if(icsToInstant(probe).getTime() > untilMs && i > 0) break;
+    }
+  }else{
+    accept(start);
+  }
+  return out;
+}
+function googleOccurrencesInRange(rangeStart, rangeEnd){
+  if(settings.showGoogle === false || !googleBaseEvents.length) return [];
+  const out = [];
+  const pad = (n) => String(n).padStart(2, "0");
+  for(const ev of googleBaseEvents){
+    if(!ev.start) continue;
+    const durationMs = ev.end
+      ? icsToInstant(ev.end).getTime() - icsToInstant(ev.start).getTime()
+      : (Number.isFinite(ev.durationMs) ? ev.durationMs
+         : ev.start.allDay ? 86400000 : 3600000);
+    for(const p of icsOccurrenceParts(ev, rangeStart, rangeEnd)){
+      const startInstant = icsToInstant(p);
+      const endInstant = new Date(startInstant.getTime() + Math.max(0, durationMs));
+      const firstDay = startOfDay(startInstant);
+      const lastDay = ev.start.allDay
+        ? addDays(startOfDay(endInstant), durationMs > 0 ? -1 : 0)
+        : firstDay;
+      for(let day = firstDay; day <= lastDay; day = addDays(day, 1)){
+        if(day < rangeStart || day > rangeEnd) continue;
+        out.push({date:day, ev:{
+          id:"google-" + (ev.uid || "") + "-" + icsWallKey(p),
+          title:ev.title || "(zonder titel)",
+          allDay:!!ev.start.allDay,
+          start:ev.start.allDay ? "" :
+            `${pad(startInstant.getHours())}:${pad(startInstant.getMinutes())}`,
+          end:ev.start.allDay ? "" :
+            `${pad(endInstant.getHours())}:${pad(endInstant.getMinutes())}`,
+          category:"Google", google:true,
+          location:ev.location || "", notes:ev.notes || "", reminder:null
+        }});
+        if(out.length > 5000) return out;
+      }
+    }
+  }
+  return out;
+}
+function updateGoogleUI(){
+  const toggle = $("#googleToggle");
+  if(toggle) toggle.checked = settings.showGoogle !== false;
+  const status = $("#googleStatus");
+  if(status){
+    status.textContent = googleStatusText || (googleLink
+      ? "Google Agenda is gekoppeld (alleen-lezen)." +
+        (googleLastFetchAt
+          ? ` Laatst opgehaald: ${new Date(googleLastFetchAt).toLocaleString("nl-BE")}.`
+          : "")
+      : syncConfig
+        ? "Nog geen Google Agenda gekoppeld."
+        : "Zet eerst synchronisatie aan; de link wordt versleuteld gesynchroniseerd.");
+  }
+  const input = $("#googleLinkInput");
+  if(input) input.placeholder = googleLink
+    ? "Link bewaard — plak een nieuwe om te vervangen"
+    : "Plak hier de geheime iCal-link";
+  const removeBtn = $("#googleRemoveBtn");
+  if(removeBtn) removeBtn.hidden = !googleLink;
+  const refreshBtn = $("#googleRefreshBtn");
+  if(refreshBtn){ refreshBtn.hidden = !googleLink; refreshBtn.disabled = googleFetching; }
+}
+async function refreshGoogle(manual = false){
+  if(!googleLink || !syncConfig || googleFetching) { updateGoogleUI(); return false; }
+  const url = validGoogleIcsUrl(googleLink.url);
+  if(!url){
+    googleStatusText = "De bewaarde Google-link is ongeldig. Plak de geheime iCal-link opnieuw.";
+    updateGoogleUI();
+    if(manual) toast(googleStatusText);
+    return false;
+  }
+  if(!manual && url === googleLastFetchUrl &&
+     Date.now() - googleLastFetchAt < 30*60000) return true;
+  if(!navigator.onLine){
+    googleStatusText = "Offline: Google Agenda wordt vernieuwd zodra er verbinding is.";
+    updateGoogleUI();
+    if(manual) toast(googleStatusText);
+    return false;
+  }
+  googleFetching = true;
+  googleStatusText = "Google Agenda ophalen…";
+  updateGoogleUI();
+  try{
+    const res = await fetch("/api/google-calendar", {
+      method:"POST", cache:"no-store",
+      headers:{
+        "Content-Type":"application/json",
+        "X-Vault-Id":syncConfig.vaultId,
+        "Authorization":`Bearer ${syncConfig.authSecret}`
+      },
+      body:JSON.stringify({url})
+    });
+    if(!res.ok){
+      let code = "";
+      try{ code = (await res.json()).error || ""; }catch{ /* geen JSON */ }
+      const err = new Error("google fetch failed");
+      err.status = res.status; err.serverError = code;
+      throw err;
+    }
+    const text = await res.text();
+    if(!/BEGIN:VCALENDAR/i.test(text)) throw new Error("geen ICS");
+    googleBaseEvents = parseIcs(text);
+    googleLastFetchAt = Date.now();
+    googleLastFetchUrl = url;
+    googleStatusText = "";
+    try{
+      localStorage.setItem(KEYS.googleCache, JSON.stringify({
+        fetchedAt:googleLastFetchAt, url, events:googleBaseEvents
+      }));
+    }catch{ /* te groot voor lokale cache; opnieuw ophalen bij openen */ }
+    renderAll();
+    if(manual) toast("Google Agenda vernieuwd.");
+    return true;
+  }catch(err){
+    googleStatusText = err && err.serverError === "invalid_url"
+      ? "Deze link wordt niet aanvaard. Gebruik het geheime iCal-adres van Google Agenda."
+      : "Google Agenda ophalen lukte niet. Controleer de link en probeer later opnieuw.";
+    if(manual) toast(googleStatusText);
+    return false;
+  }finally{
+    googleFetching = false;
+    updateGoogleUI();
+  }
+}
+function clearGoogleLocal(){
+  googleLink = null;
+  googleBaseEvents = [];
+  googleLastFetchAt = 0;
+  googleLastFetchUrl = "";
+  googleStatusText = "";
+  try{
+    localStorage.removeItem(KEYS.googleLink);
+    localStorage.removeItem(KEYS.googleCache);
+  }catch{ /* niets */ }
+}
+/* GOOGLE-ICS-END */
+
 /* Herhalingen uitvouwen voor een datumbereik (inclusief).
    Feestdagen alleen als includeHolidays waar is (weergaven/zoeken),
    nooit voor herinneringen. */
@@ -572,6 +1033,7 @@ function occurrencesInRange(rangeStart, rangeEnd, includeHolidays){
       if(d >= rangeStart) out.push({ev, date:d});
     }
   }
+  out.push(...googleOccurrencesInRange(rangeStart, rangeEnd));
   if(includeHolidays) out.push(...holidaysInRange(rangeStart, rangeEnd));
   const rank = (o) => o.ev.holiday ? 0 : o.ev.allDay ? 1 : 2;
   out.sort((a,b) =>
@@ -596,9 +1058,17 @@ function eventButton(occ, withDate){
       <span class="cat">Feestdag</span>
     </div>`;
   }
-  const color = CATEGORIES[ev.category] || "#F8BBD0";
   const meta = [withDate ? fmtShort.format(occ.date) : "", timeLabel(ev), ev.location || ""]
     .filter(Boolean).join(" · ");
+  if(ev.google){
+    return `<div class="event google">
+      <span class="grow"><strong>${esc(ev.title)}</strong>
+      <span class="meta">${esc(meta)}</span>
+      ${ev.notes ? `<span class="meta">${esc(ev.notes.slice(0, 200))}</span>` : ""}
+      <span class="cat">Google</span></span>
+    </div>`;
+  }
+  const color = CATEGORIES[ev.category] || "#F8BBD0";
   const thumb = photoIds.has(ev.id)
     ? `<img class="thumb" data-photo-for="${esc(ev.id)}" alt="">` : "";
   return `<button type="button" class="event" data-edit="${esc(ev.id)}" style="--cat:${color}">
@@ -721,6 +1191,10 @@ function renderCalendar(){
         ${list.slice(0,3).map(o => {
           if(o.ev.holiday)
             return `<span class="chip holiday-chip" title="Feestdag: ${esc(o.ev.title)}">${esc(o.ev.title)}</span>`;
+          if(o.ev.google){
+            const glabel = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
+            return `<span class="chip google-chip" title="Google: ${esc(glabel)}">${esc(glabel)}</span>`;
+          }
           const color = CATEGORIES[o.ev.category] || "#F8BBD0";
           const label = o.ev.allDay ? o.ev.title : `${o.ev.start} ${o.ev.title}`;
           return `<button type="button" class="chip" data-edit="${esc(o.ev.id)}"
@@ -810,6 +1284,7 @@ function renderAll(){
   renderTasks();
   updateNotifyStatus();
   updateSyncUI();
+  updateGoogleUI();
   hydratePhotoThumbs();
 }
 let toastTimer;
@@ -1351,6 +1826,10 @@ function clearDirty(type, id){
   if(dirtyQueue.length !== before) save(KEYS.dirty, dirtyQueue);
 }
 function localItem(type, id){
+  if(type === "setting")
+    return id === GOOGLE_LINK_ID && googleLink
+      ? {id:GOOGLE_LINK_ID, url:googleLink.url, updatedAt:googleLink.updatedAt}
+      : null;
   return (type === "event" ? events : tasks).find(item => item.id === id) || null;
 }
 function localUpdatedAt(type, id){
@@ -1386,6 +1865,13 @@ function cleanTaskData(task){
   };
 }
 
+function cleanSettingData(data){
+  return {
+    id: GOOGLE_LINK_ID,
+    url: validGoogleIcsUrl(data && data.url) || "",
+    updatedAt: Number.isFinite(data && data.updatedAt) ? data.updatedAt : 1
+  };
+}
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncing = false;
@@ -1456,8 +1942,19 @@ async function applyServerItem(item, cryptoKey){
   }
   if(item.deleted){
     if(item.type === "event"){ events = events.filter(ev => ev.id !== item.id); deletePhoto(item.id); }
+    else if(item.type === "setting") clearGoogleLocal();
     else tasks = tasks.filter(t => t.id !== item.id);
     recordTombstone(item.type, item.id, item.updated_at);
+  }else if(item.type === "setting"){
+    const clean = cleanSettingData(plain.data || {});
+    clean.updatedAt = item.updated_at;
+    if(clean.url){
+      const changed = !googleLink || googleLink.url !== clean.url;
+      googleLink = {url:clean.url, updatedAt:clean.updatedAt};
+      save(KEYS.googleLink, googleLink);
+      if(changed){ googleLastFetchAt = 0; googleLastFetchUrl = ""; }
+    }
+    removeTombstone(item.type, item.id);
   }else{
     const clean = item.type === "event" ? cleanEventData(plain.data || {}) : cleanTaskData(plain.data || {});
     clean.id = item.id;
@@ -1549,6 +2046,7 @@ async function syncNow(manual = false){
     syncMessage = "";
     renderAll();
     checkReminders();
+    refreshGoogle(false);
     if(manual) toast("Gesynchroniseerd.");
     if(dirtyQueue.length) scheduleSync(500);
     return true;
@@ -1571,6 +2069,7 @@ async function syncNow(manual = false){
   }
 }
 function markAllLocalDirty(){
+  if(googleLink) markDirty("setting", GOOGLE_LINK_ID, false);
   for(const ev of events) markDirty("event", ev.id, false);
   for(const task of tasks) markDirty("task", task.id, false);
   for(const stone of tombstones) markDirty(stone.type, stone.id, false);
@@ -1716,12 +2215,14 @@ $("#unlinkSyncBtn").addEventListener("click", () => {
     return;
   syncConfig = null;
   pendingSetup = null;
+  clearGoogleLocal();
   try{ localStorage.removeItem(KEYS.sync); }catch{ /* niets */ }
   syncState = "off";
   syncMessage = "";
   hideSyncForms();
   updateSyncUI();
-  toast("Ontkoppeld op dit toestel. Je gegevens zijn blijven staan.");
+  renderAll();
+  toast("Ontkoppeld op dit toestel. Je gegevens zijn blijven staan; de Google-link is hier verwijderd.");
 });
 window.addEventListener("online", () => { syncNow(false); });
 window.addEventListener("offline", () => {
@@ -1729,6 +2230,47 @@ window.addEventListener("offline", () => {
 });
 window.addEventListener("focus", () => { syncNow(false); });
 
+
+/* Google Agenda-link beheren */
+$("#googleToggle").addEventListener("change", (e) => {
+  settings.showGoogle = e.target.checked;
+  save(KEYS.settings, settings);
+  renderCalendar(); renderSelected(); renderUpcoming(); renderSearch(); renderMood();
+});
+$("#googleForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if(!syncConfig){
+    toast("Zet eerst synchronisatie aan. De Google-link wordt versleuteld gesynchroniseerd.");
+    return;
+  }
+  const url = validGoogleIcsUrl($("#googleLinkInput").value);
+  if(!url){
+    toast("Dit is geen geldige geheime iCal-link van Google Agenda. Kopieer het Geheim adres in iCal-indeling.");
+    return;
+  }
+  googleLink = {url, updatedAt:nextUpdatedAt(googleLink ? googleLink.updatedAt : 0)};
+  save(KEYS.googleLink, googleLink);
+  removeTombstone("setting", GOOGLE_LINK_ID);
+  $("#googleLinkInput").value = "";
+  googleLastFetchAt = 0; googleLastFetchUrl = "";
+  markDirty("setting", GOOGLE_LINK_ID, false);
+  updateGoogleUI();
+  toast("Google-link bewaard. Hij synchroniseert versleuteld naar je andere toestellen.");
+  await syncNow(false);
+  await refreshGoogle(true);
+});
+$("#googleRefreshBtn").addEventListener("click", () => { refreshGoogle(true); });
+$("#googleRemoveBtn").addEventListener("click", async () => {
+  if(!confirm("Google Agenda-link verwijderen? De Google-afspraken verdwijnen dan ook op de andere gesynchroniseerde toestellen. Je Google Agenda zelf verandert niet."))
+    return;
+  const updatedAt = nextUpdatedAt(googleLink ? googleLink.updatedAt : 0);
+  clearGoogleLocal();
+  recordTombstone("setting", GOOGLE_LINK_ID, updatedAt);
+  markDirty("setting", GOOGLE_LINK_ID, false);
+  renderAll();
+  toast("Google-link verwijderd.");
+  await syncNow(false);
+});
 
 /* Herinneringen zolang de app open is */
 function updateNotifyStatus(){
@@ -1797,9 +2339,11 @@ renderAll();
 checkReminders();
 setInterval(checkReminders, 30000);
 if(syncConfig) setTimeout(() => { syncNow(false); }, 500);
+setTimeout(() => { refreshGoogle(false); }, 1200);
+setInterval(() => { refreshGoogle(false); }, 30*60000);
 setInterval(() => { syncNow(false); }, 60000);
 document.addEventListener("visibilitychange", () => {
-  if(!document.hidden){ renderUpcoming(); checkReminders(); syncNow(false); }
+  if(!document.hidden){ renderUpcoming(); checkReminders(); syncNow(false); refreshGoogle(false); }
 });
 if("serviceWorker" in navigator){
   window.addEventListener("load", () => {

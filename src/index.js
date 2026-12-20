@@ -1,7 +1,8 @@
 // SmartCalendar sync-API (Cloudflare Worker + D1, gratis tier).
 //
 // Privacy-ontwerp:
-// - De client versleutelt elke afspraak/taak met AES-GCM voordat er iets
+// - De client versleutelt elke afspraak/taak (en de geheime Google
+//   Agenda-link als 'setting'-item) met AES-GCM voordat er iets
 //   wordt verstuurd. De server ziet alleen: id, type, updated_at, deleted
 //   en de versleutelde payload.
 // - De koppelcode zelf wordt nooit verstuurd. De client leidt er een
@@ -202,7 +203,7 @@ async function handlePull(request, env, vault) {
 function validateMutation(m, now) {
   if (!m || typeof m !== "object" || Array.isArray(m)) return false;
   if (!ITEM_ID_RE.test(m.id || "")) return false;
-  if (m.type !== "event" && m.type !== "task") return false;
+  if (m.type !== "event" && m.type !== "task" && m.type !== "setting") return false;
   if (!Number.isInteger(m.updated_at)) return false;
   // Sta kleine klokafwijkingen toe, maar geen verre toekomst (dat zou
   // last-write-wins voor altijd kunnen blokkeren).
@@ -279,6 +280,76 @@ async function handlePush(request, env, vault) {
   return jsonResponse({ ok: true, accepted, conflicts });
 }
 
+const MAX_ICS_BYTES = 5_000_000;
+
+function validGoogleIcsUrl(raw) {
+  let u;
+  try {
+    u = new URL(String(raw || "").trim());
+  } catch {
+    return null;
+  }
+  // SSRF-veilig: alleen het geheime iCal-adres van Google Agenda zelf.
+  if (
+    u.protocol !== "https:" ||
+    u.hostname !== "calendar.google.com" ||
+    u.username ||
+    u.password ||
+    (u.port && u.port !== "443") ||
+    !u.pathname.startsWith("/calendar/ical/") ||
+    !u.pathname.endsWith(".ics")
+  )
+    return null;
+  return u;
+}
+
+async function handleGoogleCalendar(request, env, vault) {
+  const body = await readJsonBody(request, 4096);
+  const target = body ? validGoogleIcsUrl(body.url) : null;
+  if (!target) return jsonResponse({ ok: false, error: "invalid_url" }, 400);
+  let current = target;
+  for (let hop = 0; hop < 4; hop++) {
+    let res;
+    try {
+      res = await fetch(current.toString(), {
+        redirect: "manual",
+        headers: { accept: "text/calendar, text/plain" },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
+    }
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get("location");
+      const next = location ? validGoogleIcsUrl(new URL(location, current).toString()) : null;
+      if (!next) return jsonResponse({ ok: false, error: "invalid_url" }, 400);
+      current = next;
+      continue;
+    }
+    if (!res.ok) return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
+    const declared = Number(res.headers.get("content-length") || 0);
+    if (declared > MAX_ICS_BYTES)
+      return jsonResponse({ ok: false, error: "too_large" }, 502);
+    const text = await res.text();
+    if (new TextEncoder().encode(text).length > MAX_ICS_BYTES)
+      return jsonResponse({ ok: false, error: "too_large" }, 502);
+    if (!/BEGIN:VCALENDAR/i.test(text))
+      return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
+    // Niets cachen of bewaren op de server: alleen doorgeven aan de client.
+    return new Response(text, {
+      status: 200,
+      headers: {
+        "content-type": "text/calendar; charset=utf-8",
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "referrer-policy": "no-referrer",
+        "content-security-policy": "default-src 'none'",
+      },
+    });
+  }
+  return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
+}
+
 async function handleApi(request, env) {
   if (!env.DB) return genericError(500);
   const { pathname } = new URL(request.url);
@@ -291,6 +362,12 @@ async function handleApi(request, env) {
   if (pathname === "/api/vault") {
     if (request.method !== "POST") return genericError(405);
     return handleCreateVault(request, env);
+  }
+  if (pathname === "/api/google-calendar") {
+    if (request.method !== "POST") return genericError(405);
+    const vault = await authenticate(request, env.DB);
+    if (!vault) return jsonResponse({ ok: false, error: "unauthorized" }, 401);
+    return handleGoogleCalendar(request, env, vault);
   }
   if (pathname === "/api/sync") {
     if (request.method !== "GET" && request.method !== "POST") {

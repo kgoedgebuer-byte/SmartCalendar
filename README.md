@@ -22,6 +22,16 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   *Instellingen & back-up → Belgische feestdagen tonen*. Feestdagen worden
   niet als afspraken opgeslagen, niet gesynchroniseerd en geven geen
   herinneringen; de aan/uit-voorkeur blijft per toestel.
+- **Google Agenda alleen-lezen meekijken**: plak in *Instellingen &
+  back-up → Google Agenda-link* het geheime iCal-adres van Google Agenda
+  (calendar.google.com → Instellingen → je agenda → Agenda integreren →
+  Geheim adres in iCal-indeling). De link wordt als versleuteld
+  sync-item bewaard, zodat gekoppelde toestellen hem automatisch hebben;
+  de Worker haalt de ICS alleen op verzoek op (alleen
+  calendar.google.com, met sync-authenticatie, niets wordt op de server
+  bewaard). Google-afspraken verschijnen als blauwe "Google"-laag
+  (aan/uit per toestel), zijn niet bewerkbaar en geven geen melding.
+  Deel de geheime link met niemand.
 - Takenlijst met afvinken en optionele datum. Open taken met een datum in
   het verleden worden bij het openen automatisch naar vandaag verplaatst
   (uit te zetten via *Instellingen & back-up → Open taken meenemen naar
