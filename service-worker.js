@@ -1,20 +1,22 @@
 "use strict";
-const CACHE = "smartcalendar-v17";
+const CACHE = "smartcalendar-v18";
 /* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
    herstart van de service worker en een versie-update overleven. */
 const THEME_CACHE = "smartcalendar-theme";
 const ASSETS = ["./", "index.html", "manifest.json", "icon.svg"];
 
-/* De onderste Android-systeembalk van een geïnstalleerde PWA krijgt zijn
-   kleur uit theme_color in manifest.json, niet uit de pagina. Daarom
-   stuurt de pagina de gekozen rand- en achtergrondkleur hierheen en
-   serveert deze worker manifest.json met die kleuren erin. Omdat Chrome
-   het manifest bij zijn periodieke updatecontrole vermoedelijk buiten
-   deze worker om ophaalt, zet de pagina de manifest-link ook op
-   manifest.json?theme=<rand>&bg=<achtergrond>; de Worker serveert die
-   variant server-side met dezelfde kleuren. Bij een conflict wint de
-   query: dat is wat de pagina net koos. Android leest het manifest bij
-   installatie en bij periodieke app-updates. */
+/* De Android-systeembalken van een geïnstalleerde PWA krijgen hun kleur
+   uit manifest.json, niet uit de pagina: theme_color voor de bovenste
+   balk en background_color voor de onderste navigatiebalk (gezien op
+   Kurts OnePlus 13: boven paars, onder lichtblauw). Beide balken moeten
+   de gekozen randkleur krijgen, dus serveert deze worker manifest.json
+   met twee keer de randkleur; de achtergrondkleur in de app zelf blijft
+   apart instelbaar. Omdat Chrome het manifest bij zijn periodieke
+   updatecontrole vermoedelijk buiten deze worker om ophaalt, zet de
+   pagina de manifest-link ook op manifest.json?theme=<rand>&bg=<rand>;
+   de Worker serveert die variant server-side met dezelfde kleuren. Bij
+   een conflict wint de query: dat is wat de pagina net koos. Android
+   leest het manifest bij installatie en bij periodieke app-updates. */
 const THEME_KEY = new URL("theme-colors.json", self.registration.scope).href;
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
@@ -48,8 +50,15 @@ self.addEventListener("message", (event) => {
 
 function manifestResponse(manifest, colors) {
   if (colors) {
-    if (colors.border) manifest.theme_color = colors.border;
-    if (colors.bg) manifest.background_color = colors.bg;
+    /* Beide balken de randkleur: theme_color (boven) én
+       background_color (onder). Alleen als er geen randkleur bekend is
+       valt background_color terug op de bewaarde achtergrondkleur. */
+    if (colors.border) {
+      manifest.theme_color = colors.border;
+      manifest.background_color = colors.border;
+    } else if (colors.bg) {
+      manifest.background_color = colors.bg;
+    }
   }
   return new Response(JSON.stringify(manifest), {
     status: 200,

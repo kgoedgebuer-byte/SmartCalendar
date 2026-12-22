@@ -1174,13 +1174,17 @@ function eventListHTML(occs, emptyText, withDate){
   return `<div class="event-list">${occs.map(o => eventButton(o, withDate)).join("")}</div>`;
 }
 
-/* Systeembalken de gekozen randkleur laten volgen. De onderste
-   Android-balk van een geïnstalleerde PWA leest theme_color uit
-   manifest.json. Chrome haalt dat manifest bij zijn periodieke
-   updatecontrole vermoedelijk buiten de service worker om, dus zetten
-   we de manifest-link op een variant met de gekozen kleuren (per
-   toestel) in de query; de Worker serveert dan een manifest met die
-   theme_color/background_color. Als extra kanaal sturen we de kleuren
+/* Systeembalken de gekozen randkleur laten volgen. Android/Chrome
+   gebruikt bij een geïnstalleerde PWA theme_color uit manifest.json
+   voor de bovenste balk en background_color voor de onderste
+   navigatiebalk (gezien op Kurts OnePlus 13: boven paars, onder
+   lichtblauw). Beide balken moeten de randkleur krijgen, dus draagt
+   het manifest twee keer de randkleur; de achtergrondkleur in de app
+   zelf blijft apart instelbaar. Chrome haalt dat manifest bij zijn
+   periodieke updatecontrole vermoedelijk buiten de service worker om,
+   dus zetten we de manifest-link op een variant met de randkleur
+   (per toestel) in de query; de Worker serveert dan een manifest met
+   die theme_color én background_color. Als extra kanaal sturen we de kleuren
    ook naar de service worker, die ze in het manifest zet dat hij
    serveert. Daarnaast de meta theme-color opnieuw aanmaken in plaats
    van setAttribute, omdat dat in standalone Chrome de balk niet altijd
@@ -1212,10 +1216,12 @@ function sendThemeToServiceWorker(){
   navigator.serviceWorker.ready.then((reg) => post(reg.active)).catch(() => {});
 }
 function updateManifestLink(){
-  const border = settings.border, bg = settings.bg;
-  if(!/^#[0-9A-Fa-f]{6}$/.test(border || "") || !/^#[0-9A-Fa-f]{6}$/.test(bg || "")) return;
+  const border = settings.border;
+  if(!/^#[0-9A-Fa-f]{6}$/.test(border || "")) return;
+  /* bg-parameter = randkleur: Android kleurt de onderste balk met
+     background_color, en die moet ook de randkleur zijn. */
   const href = "manifest.json?theme=" + border.slice(1).toUpperCase() +
-    "&bg=" + bg.slice(1).toUpperCase();
+    "&bg=" + border.slice(1).toUpperCase();
   let link = document.querySelector('link[rel="manifest"]');
   if(!link){
     link = document.createElement("link");
@@ -2236,7 +2242,7 @@ function dedupeExactDuplicates(){
   })().finally(() => { dedupePromise = null; });
   return dedupePromise;
 }
-const APP_VERSION = "v17";
+const APP_VERSION = "v18";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;

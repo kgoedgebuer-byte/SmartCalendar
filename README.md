@@ -62,14 +62,17 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   voor beide (per toestel). De tekst op de balk en primaire knoppen wordt
   automatisch donker of wit op basis van het contrast met de randkleur.
   De gekozen kleuren gaan ook naar de service
-  worker, die ze als `theme_color`/`background_color` in het geserveerde
-  `manifest.json` zet, zodat de Android-systeembalken van de
-  geïnstalleerde app de randkleur volgen. Omdat Chrome het manifest bij
-  zijn periodieke updatecontrole vermoedelijk buiten de service worker
-  om ophaalt, zet de pagina de manifest-link bovendien op
-  `manifest.json?theme=<randkleur>&bg=<achtergrond>`; de Worker serveert
-  die variant server-side met dezelfde kleuren (zonder parameters exact
-  het statische manifest met de roze default, en een stabiel `"id": "."`
+  worker, die de randkleur als `theme_color` én `background_color` in
+  het geserveerde `manifest.json` zet: Android/Chrome kleurt de
+  bovenste balk met `theme_color` en de onderste navigatiebalk met
+  `background_color`, en beide balken moeten de randkleur volgen (de
+  achtergrondkleur in de app zelf blijft apart instelbaar). Omdat
+  Chrome het manifest bij zijn periodieke updatecontrole vermoedelijk
+  buiten de service worker om ophaalt, zet de pagina de manifest-link
+  bovendien op `manifest.json?theme=<randkleur>&bg=<randkleur>`; de
+  Worker serveert die variant server-side met dezelfde kleuren (zonder
+  parameters exact het statische manifest met beide balken in de roze
+  default, en een stabiel `"id": "."`
   zodat Chrome elke variant als dezelfde app herkent). Android leest dat
   manifest bij installatie en bij periodieke app-updates (hooguit elke
   24 uur bij het starten; de nieuwe WebAPK wordt pas aangevraagd als alle

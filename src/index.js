@@ -372,19 +372,22 @@ async function handleGoogleCalendar(request, env, vault) {
   return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
 }
 
-// Dynamisch manifest: de onderste Android-systeembalk van een
-// geïnstalleerde PWA krijgt zijn kleur uit theme_color in het manifest.
-// Chrome haalt dat manifest bij zijn periodieke updatecontrole
-// vermoedelijk rechtstreeks van het netwerk, buiten de service worker
-// om, dus moet de gekozen kleur (per toestel) ook server-side in het
-// manifest staan. De pagina zet de manifest-link daarom op
-// manifest.json?theme=<randkleur>&bg=<achtergrond> (6 hex-tekens).
-// Zonder geldige parameters serveert dit exact het statische manifest
-// (roze default), zodat nieuwe installaties ongewijzigd werken. Alle
+// Dynamisch manifest: de Android-systeembalken van een geïnstalleerde
+// PWA krijgen hun kleur uit het manifest: theme_color voor de bovenste
+// balk en background_color voor de onderste navigatiebalk. Beide balken
+// moeten de gekozen randkleur krijgen, dus zet de pagina de
+// manifest-link op manifest.json?theme=<randkleur>&bg=<randkleur>
+// (6 hex-tekens); de achtergrondkleur in de app zelf blijft apart
+// instelbaar. Chrome haalt dat manifest bij zijn periodieke
+// updatecontrole vermoedelijk rechtstreeks van het netwerk, buiten de
+// service worker om, dus moet de gekozen kleur (per toestel) ook
+// server-side in het manifest staan. Zonder geldige parameters serveert
+// dit exact het statische manifest (beide balken roze default), zodat
+// nieuwe installaties ongewijzigd werken. Alle
 // andere velden zijn identiek aan manifest.json; "id": "." zorgt dat
 // Chrome elke kleurvariant als dezelfde app herkent.
 const MANIFEST_BASE = {
-  background_color: "#FCE4EC",
+  background_color: "#F48FB1",
   description: "Persoonlijke agenda, gratis en optioneel versleuteld gesynchroniseerd.",
   display: "standalone",
   icons: [
