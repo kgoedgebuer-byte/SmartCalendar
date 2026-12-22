@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v16";
+const CACHE = "smartcalendar-v17";
 /* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
    herstart van de service worker en een versie-update overleven. */
 const THEME_CACHE = "smartcalendar-theme";
@@ -8,8 +8,13 @@ const ASSETS = ["./", "index.html", "manifest.json", "icon.svg"];
 /* De onderste Android-systeembalk van een geïnstalleerde PWA krijgt zijn
    kleur uit theme_color in manifest.json, niet uit de pagina. Daarom
    stuurt de pagina de gekozen rand- en achtergrondkleur hierheen en
-   serveert deze worker manifest.json met die kleuren erin. Android
-   leest dat manifest bij installatie en bij periodieke app-updates. */
+   serveert deze worker manifest.json met die kleuren erin. Omdat Chrome
+   het manifest bij zijn periodieke updatecontrole vermoedelijk buiten
+   deze worker om ophaalt, zet de pagina de manifest-link ook op
+   manifest.json?theme=<rand>&bg=<achtergrond>; de Worker serveert die
+   variant server-side met dezelfde kleuren. Bij een conflict wint de
+   query: dat is wat de pagina net koos. Android leest het manifest bij
+   installatie en bij periodieke app-updates. */
 const THEME_KEY = new URL("theme-colors.json", self.registration.scope).href;
 const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
@@ -43,8 +48,8 @@ self.addEventListener("message", (event) => {
 
 function manifestResponse(manifest, colors) {
   if (colors) {
-    manifest.theme_color = colors.border;
-    manifest.background_color = colors.bg;
+    if (colors.border) manifest.theme_color = colors.border;
+    if (colors.bg) manifest.background_color = colors.bg;
   }
   return new Response(JSON.stringify(manifest), {
     status: 200,
@@ -60,8 +65,27 @@ function manifestResponse(manifest, colors) {
    meteen in het manifest staat dat Android bij een update ophaalt.
    Offline of bij een netwerkfout: het geprecachete statische manifest,
    alsnog met de bewaarde kleuren erin als die er zijn. */
+const HEX6 = /^[0-9A-Fa-f]{6}$/;
+
+/* Kleuren uit de query van de manifest-link (manifest.json?theme=..&bg=..)
+   winnen van de hier bewaarde kleuren: de query is wat de pagina net
+   koos. Ongeldige of ontbrekende querywaarden vallen per kleur terug op
+   de bewaarde keuze. */
+function queryThemeColors(url) {
+  const theme = url.searchParams.get("theme") || "";
+  const bg = url.searchParams.get("bg") || "";
+  return {
+    border: HEX6.test(theme) ? "#" + theme.toUpperCase() : null,
+    bg: HEX6.test(bg) ? "#" + bg.toUpperCase() : null
+  };
+}
+
 async function handleManifest(req) {
-  const colors = await loadThemeColors();
+  const saved = await loadThemeColors();
+  const query = queryThemeColors(new URL(req.url));
+  const border = query.border || (saved && saved.border) || null;
+  const bg = query.bg || (saved && saved.bg) || null;
+  const colors = border || bg ? { border, bg } : null;
   let networkRes = null;
   try {
     networkRes = await fetch(req.url, { cache: "no-store", credentials: "same-origin" });

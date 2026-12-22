@@ -7,9 +7,10 @@
   "assets": {
     "directory": "./",
     "binding": "ASSETS",
-    // Alleen API-verzoeken gaan eerst door de Worker-code;
+    // Alleen API-verzoeken en het manifest gaan eerst door de
+    // Worker-code (het manifest draagt de gekozen kleuren per toestel);
     // statische bestanden blijven gratis en onbeperkt geserveerd.
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/manifest.json"]
   },
   "d1_databases": [
     {

@@ -372,6 +372,79 @@ async function handleGoogleCalendar(request, env, vault) {
   return jsonResponse({ ok: false, error: "fetch_failed" }, 502);
 }
 
+// Dynamisch manifest: de onderste Android-systeembalk van een
+// geïnstalleerde PWA krijgt zijn kleur uit theme_color in het manifest.
+// Chrome haalt dat manifest bij zijn periodieke updatecontrole
+// vermoedelijk rechtstreeks van het netwerk, buiten de service worker
+// om, dus moet de gekozen kleur (per toestel) ook server-side in het
+// manifest staan. De pagina zet de manifest-link daarom op
+// manifest.json?theme=<randkleur>&bg=<achtergrond> (6 hex-tekens).
+// Zonder geldige parameters serveert dit exact het statische manifest
+// (roze default), zodat nieuwe installaties ongewijzigd werken. Alle
+// andere velden zijn identiek aan manifest.json; "id": "." zorgt dat
+// Chrome elke kleurvariant als dezelfde app herkent.
+const MANIFEST_BASE = {
+  background_color: "#FCE4EC",
+  description: "Persoonlijke agenda, gratis en optioneel versleuteld gesynchroniseerd.",
+  display: "standalone",
+  icons: [
+    {
+      src: "icon.svg",
+      sizes: "any",
+      type: "image/svg+xml",
+      purpose: "any maskable",
+    },
+    {
+      src: "icon.svg",
+      sizes: "192x192",
+      type: "image/svg+xml",
+      purpose: "any maskable",
+    },
+    {
+      src: "icon.svg",
+      sizes: "512x512",
+      type: "image/svg+xml",
+      purpose: "any maskable",
+    },
+  ],
+  id: ".",
+  lang: "nl",
+  name: "SmartCalendar",
+  orientation: "portrait-primary",
+  scope: ".",
+  short_name: "SmartCalendar",
+  start_url: ".",
+  theme_color: "#F48FB1",
+};
+const HEX6_RE = /^[0-9A-Fa-f]{6}$/;
+
+function handleManifest(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return genericError(405);
+  }
+  const params = new URL(request.url).searchParams;
+  const theme = params.get("theme") || "";
+  const bg = params.get("bg") || "";
+  const manifest = {
+    ...MANIFEST_BASE,
+    theme_color: HEX6_RE.test(theme)
+      ? "#" + theme.toUpperCase()
+      : MANIFEST_BASE.theme_color,
+    background_color: HEX6_RE.test(bg)
+      ? "#" + bg.toUpperCase()
+      : MANIFEST_BASE.background_color,
+  };
+  return new Response(JSON.stringify(manifest), {
+    status: 200,
+    headers: {
+      "content-type": "application/manifest+json; charset=utf-8",
+      "cache-control": "no-cache, no-store, must-revalidate",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 async function handleApi(request, env) {
   if (!env.DB) return genericError(500);
   const { pathname } = new URL(request.url);
@@ -407,6 +480,9 @@ async function handleApi(request, env) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === "/manifest.json") {
+      return handleManifest(request);
+    }
     if (pathname === "/api" || pathname.startsWith("/api/")) {
       try {
         return await handleApi(request, env);

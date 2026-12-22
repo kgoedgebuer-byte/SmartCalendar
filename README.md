@@ -64,9 +64,22 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   De gekozen kleuren gaan ook naar de service
   worker, die ze als `theme_color`/`background_color` in het geserveerde
   `manifest.json` zet, zodat de Android-systeembalken van de
-  geïnstalleerde app de randkleur volgen. Android leest dat manifest bij
-  installatie en bij periodieke app-updates, dus een kleurwissel kan pas
-  later (of na opnieuw installeren) in de onderste balk zichtbaar worden.
+  geïnstalleerde app de randkleur volgen. Omdat Chrome het manifest bij
+  zijn periodieke updatecontrole vermoedelijk buiten de service worker
+  om ophaalt, zet de pagina de manifest-link bovendien op
+  `manifest.json?theme=<randkleur>&bg=<achtergrond>`; de Worker serveert
+  die variant server-side met dezelfde kleuren (zonder parameters exact
+  het statische manifest met de roze default, en een stabiel `"id": "."`
+  zodat Chrome elke variant als dezelfde app herkent). Android leest dat
+  manifest bij installatie en bij periodieke app-updates (hooguit elke
+  24 uur bij het starten; de nieuwe WebAPK wordt pas aangevraagd als alle
+  vensters gesloten zijn en het toestel aan de lader en op wifi zit),
+  dus een kleurwissel kan pas later in de onderste balk zichtbaar
+  worden. Forceren zonder opnieuw te installeren: toestel aan lader +
+  wifi, kleur opnieuw kiezen, app volledig sluiten, in Chrome
+  `about://webapks` openen en bij SmartCalendar op Update tikken, app
+  openen en weer volledig sluiten, enkele minuten wachten en opnieuw
+  openen.
 - Installeerbaar als app (PWA) en offline bruikbaar na het eerste bezoek
 - App-icoon: turquoise KGB-schild met kalender (`icon.svg`, pure vector,
   dus scherp op elk formaat en als maskable icoon bruikbaar)
