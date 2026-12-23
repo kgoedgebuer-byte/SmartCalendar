@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v18";
+const CACHE = "smartcalendar-v19";
 /* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
    herstart van de service worker en een versie-update overleven. */
 const THEME_CACHE = "smartcalendar-theme";
@@ -49,16 +49,12 @@ self.addEventListener("message", (event) => {
 });
 
 function manifestResponse(manifest, colors) {
-  if (colors) {
+  if (colors && colors.border) {
     /* Beide balken de randkleur: theme_color (boven) én
-       background_color (onder). Alleen als er geen randkleur bekend is
-       valt background_color terug op de bewaarde achtergrondkleur. */
-    if (colors.border) {
-      manifest.theme_color = colors.border;
-      manifest.background_color = colors.border;
-    } else if (colors.bg) {
-      manifest.background_color = colors.bg;
-    }
+       background_color (onder). De achtergrondkleur wordt hier nooit
+       gebruikt, ook niet uit een oude query (bg=<achtergrond>). */
+    manifest.theme_color = colors.border;
+    manifest.background_color = colors.border;
   }
   return new Response(JSON.stringify(manifest), {
     status: 200,
@@ -76,16 +72,15 @@ function manifestResponse(manifest, colors) {
    alsnog met de bewaarde kleuren erin als die er zijn. */
 const HEX6 = /^[0-9A-Fa-f]{6}$/;
 
-/* Kleuren uit de query van de manifest-link (manifest.json?theme=..&bg=..)
-   winnen van de hier bewaarde kleuren: de query is wat de pagina net
-   koos. Ongeldige of ontbrekende querywaarden vallen per kleur terug op
-   de bewaarde keuze. */
+/* Randkleur uit de query van de manifest-link
+   (manifest.json?theme=..&bg=..) wint van de hier bewaarde keuze: de
+   query is wat de pagina net koos. De bg-parameter wordt bewust
+   genegeerd: een oud v17-adres draagt daar nog de achtergrondkleur en
+   die mag de onderste balk niet kleuren. */
 function queryThemeColors(url) {
   const theme = url.searchParams.get("theme") || "";
-  const bg = url.searchParams.get("bg") || "";
   return {
-    border: HEX6.test(theme) ? "#" + theme.toUpperCase() : null,
-    bg: HEX6.test(bg) ? "#" + bg.toUpperCase() : null
+    border: HEX6.test(theme) ? "#" + theme.toUpperCase() : null
   };
 }
 
@@ -93,8 +88,7 @@ async function handleManifest(req) {
   const saved = await loadThemeColors();
   const query = queryThemeColors(new URL(req.url));
   const border = query.border || (saved && saved.border) || null;
-  const bg = query.bg || (saved && saved.bg) || null;
-  const colors = border || bg ? { border, bg } : null;
+  const colors = border ? { border } : null;
   let networkRes = null;
   try {
     networkRes = await fetch(req.url, { cache: "no-store", credentials: "same-origin" });

@@ -70,7 +70,11 @@ optioneel en loopt versleuteld via Cloudflare Workers + D1 (gratis tier).
   Chrome het manifest bij zijn periodieke updatecontrole vermoedelijk
   buiten de service worker om ophaalt, zet de pagina de manifest-link
   bovendien op `manifest.json?theme=<randkleur>&bg=<randkleur>`; de
-  Worker serveert die variant server-side met dezelfde kleuren (zonder
+  Worker serveert die variant server-side met dezelfde kleuren en
+  negeert de `bg`-parameter volledig (`background_color` is altijd
+  gelijk aan `theme_color`), zodat ook een oud, door Chrome
+  opgeslagen manifestadres met `bg=<achtergrondkleur>` beide balken in
+  de randkleur geeft (zonder
   parameters exact het statische manifest met beide balken in de roze
   default, en een stabiel `"id": "."`
   zodat Chrome elke variant als dezelfde app herkent). Android leest dat

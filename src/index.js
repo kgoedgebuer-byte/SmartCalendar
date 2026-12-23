@@ -378,7 +378,12 @@ async function handleGoogleCalendar(request, env, vault) {
 // moeten de gekozen randkleur krijgen, dus zet de pagina de
 // manifest-link op manifest.json?theme=<randkleur>&bg=<randkleur>
 // (6 hex-tekens); de achtergrondkleur in de app zelf blijft apart
-// instelbaar. Chrome haalt dat manifest bij zijn periodieke
+// instelbaar. De bg-parameter wordt hier bewust volledig genegeerd:
+// een oud, door Chrome opgeslagen manifestadres uit v17
+// (?theme=<rand>&bg=<achtergrond>) zou anders nog steeds de oude
+// achtergrondkleur als background_color serveren en de onderste balk
+// lichtblauw houden. background_color is dus altijd gelijk aan
+// theme_color. Chrome haalt dat manifest bij zijn periodieke
 // updatecontrole vermoedelijk rechtstreeks van het netwerk, buiten de
 // service worker om, dus moet de gekozen kleur (per toestel) ook
 // server-side in het manifest staan. Zonder geldige parameters serveert
@@ -427,15 +432,15 @@ function handleManifest(request) {
   }
   const params = new URL(request.url).searchParams;
   const theme = params.get("theme") || "";
-  const bg = params.get("bg") || "";
+  // bg-parameter bewust genegeerd (zie hierboven): beide balken krijgen
+  // de randkleur, ook via een oud v17-manifestadres.
+  const barColor = HEX6_RE.test(theme)
+    ? "#" + theme.toUpperCase()
+    : MANIFEST_BASE.theme_color;
   const manifest = {
     ...MANIFEST_BASE,
-    theme_color: HEX6_RE.test(theme)
-      ? "#" + theme.toUpperCase()
-      : MANIFEST_BASE.theme_color,
-    background_color: HEX6_RE.test(bg)
-      ? "#" + bg.toUpperCase()
-      : MANIFEST_BASE.background_color,
+    theme_color: barColor,
+    background_color: barColor,
   };
   return new Response(JSON.stringify(manifest), {
     status: 200,
