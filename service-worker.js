@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v19";
+const CACHE = "smartcalendar-v20";
 /* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
    herstart van de service worker en een versie-update overleven. */
 const THEME_CACHE = "smartcalendar-theme";
@@ -113,7 +113,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE)
       .then((cache) => cache.addAll(ASSETS))
-      .then(() => self.skipWaiting())
+      
   );
 });
 
@@ -155,4 +155,11 @@ self.addEventListener("fetch", (event) => {
         return Response.error();
       })
   );
+});
+
+/* Updatebalk (2026-12-28): activeer pas na tik op 'Bijwerken'. */
+self.addEventListener("message", (event) => {
+  if (event.data && (event.data.type === "SKIP_WAITING" || event.data === "skipWaiting")) {
+    self.skipWaiting();
+  }
 });
