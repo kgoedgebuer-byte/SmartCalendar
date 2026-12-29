@@ -387,12 +387,12 @@ async function handleGoogleCalendar(request, env, vault) {
 // updatecontrole vermoedelijk rechtstreeks van het netwerk, buiten de
 // service worker om, dus moet de gekozen kleur (per toestel) ook
 // server-side in het manifest staan. Zonder geldige parameters serveert
-// dit exact het statische manifest (beide balken roze default), zodat
-// nieuwe installaties ongewijzigd werken. Alle
+// dit exact het statische manifest (beide balken paarse professionele
+// default van v21), zodat nieuwe installaties daarmee starten. Alle
 // andere velden zijn identiek aan manifest.json; "id": "." zorgt dat
 // Chrome elke kleurvariant als dezelfde app herkent.
 const MANIFEST_BASE = {
-  background_color: "#F48FB1",
+  background_color: "#8B7BD8",
   description: "Persoonlijke agenda, gratis en optioneel versleuteld gesynchroniseerd.",
   display: "standalone",
   icons: [
@@ -422,7 +422,7 @@ const MANIFEST_BASE = {
   scope: ".",
   short_name: "SmartCalendar",
   start_url: ".",
-  theme_color: "#F48FB1",
+  theme_color: "#8B7BD8",
 };
 const HEX6_RE = /^[0-9A-Fa-f]{6}$/;
 
