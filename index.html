@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="SmartCalendar: persoonlijke agenda, gratis, lokaal en optioneel versleuteld gesynchroniseerd.">
-<meta name="theme-color" content="#F48FB1">
+<meta name="theme-color" content="#8B7BD8">
 <title>SmartCalendar</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="icon.svg">
 <style>
 :root{
-  --bg:#FCE4EC; --border:#F48FB1; --on-border:#212121; --on-bg:#212121;
+  --bg:#EDEFFA; --border:#8B7BD8; --on-border:#212121; --on-bg:#212121;
   --card:#ffffff; --card-2:#fff7fa;
-  --text:#212121; --muted:#5d4a52; --line:#e8c7d3; --focus:#7b1fa2;
+  --text:#23203a; --muted:#5b5878; --line:#d9d6ec; --focus:#5B4BC4;
   --shadow:0 2px 10px rgba(120,40,80,.14); --radius:16px;
   --holiday:#FFECB3; --holiday-line:#FFA000; --holiday-text:#212121;
 }
@@ -173,6 +173,74 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
 .thumb{width:52px;height:52px;object-fit:cover;border-radius:10px;flex:0 0 auto;border:1.5px solid var(--line)}
 .photo-preview{max-width:100%;max-height:220px;border-radius:12px;border:1.5px solid var(--line)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== Professioneel ontwerp v21: rustig paars/blauw bovenop pastel =====
+   De gekozen pastelkleuren blijven leidend; --strong/--strong-2 worden in
+   applySettings() uit de randkleur afgeleid (verdonkerd tot witte tekst
+   leesbaar is, tweede kleur richting blauw). */
+:root{ --strong:#5B4BC4; --strong-2:#2F5FB3; --accent-soft:#E3DEF7; }
+body{
+  background:
+    radial-gradient(900px 420px at 85% -80px, color-mix(in srgb, var(--border) 34%, transparent), transparent 65%),
+    radial-gradient(760px 380px at -120px 12%, color-mix(in srgb, var(--strong-2) 16%, transparent), transparent 65%),
+    var(--bg);
+}
+html[data-theme="dark"] body{
+  background:
+    radial-gradient(900px 420px at 85% -80px, color-mix(in srgb, var(--border) 20%, transparent), transparent 65%),
+    #171318;
+}
+header.appbar{
+  background:linear-gradient(118deg, var(--strong) 0%, color-mix(in srgb, var(--strong) 62%, var(--strong-2)) 58%, var(--strong-2) 130%);
+  color:#fff; border-bottom:3px solid color-mix(in srgb, var(--border) 70%, #fff);
+  box-shadow:0 8px 26px rgba(38,28,92,.28);
+}
+.logo{background:rgba(255,255,255,.94);border-radius:12px;padding:4px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+h1{letter-spacing:.01em}
+.tagline{color:#fff;opacity:.86}
+header.appbar .btn{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.5);color:#fff}
+header.appbar .btn:hover{background:rgba(255,255,255,.26)}
+header.appbar #newEventBtn{background:#fff;border-color:#fff;color:var(--strong);box-shadow:0 3px 10px rgba(0,0,0,.18)}
+.toolbar,.panel,.view-card{
+  border:1px solid color-mix(in srgb, var(--border) 48%, transparent);
+  border-radius:18px; box-shadow:0 8px 26px rgba(45,35,90,.10);
+}
+html[data-theme="dark"] .toolbar,html[data-theme="dark"] .panel,html[data-theme="dark"] .view-card{
+  box-shadow:0 8px 26px rgba(0,0,0,.42);
+}
+main .panel>h2, main .view-card>h2{display:flex;align-items:center;gap:9px}
+main .panel>h2::before, main .view-card>h2::before{
+  content:"";width:4px;height:19px;border-radius:99px;flex:0 0 auto;
+  background:linear-gradient(180deg,var(--strong),var(--strong-2));
+}
+main .panel>#moodTitle::before{display:none}
+.period{letter-spacing:.01em}
+.btn{border-width:1.5px;transition:background .15s ease, transform .05s ease}
+.btn:active{transform:translateY(1px)}
+.btn.primary,.btn[aria-pressed="true"]{
+  background:linear-gradient(118deg,var(--strong),var(--strong-2));color:#fff;border-color:transparent;
+  box-shadow:0 4px 14px color-mix(in srgb, var(--strong) 38%, transparent);
+}
+.btn.danger{border-color:#c62828}
+.weekdays div{text-transform:uppercase;letter-spacing:.08em;font-size:.74rem}
+.day-cell{background:var(--card);border-radius:13px}
+html[data-theme="dark"] .day-cell{background:var(--card-2)}
+.day-cell.today{border:2px solid var(--strong);box-shadow:0 4px 14px color-mix(in srgb, var(--strong) 26%, transparent)}
+.today .day-num{background:linear-gradient(118deg,var(--strong),var(--strong-2));color:#fff}
+.day-cell.selected{outline-color:var(--strong)}
+.chip{border-radius:7px}
+.event,.task,.week-day{border-radius:13px}
+input[type="search"],input[type="text"],input[type="password"],input[type="date"],input[type="time"],select,textarea{border-radius:12px}
+input:focus,select:focus,textarea:focus{border-color:var(--strong);outline:2px solid color-mix(in srgb, var(--strong) 45%, transparent);outline-offset:0}
+dialog{border:1px solid color-mix(in srgb, var(--border) 55%, transparent);border-radius:20px}
+#colorDialog{width:min(620px,calc(100vw - 24px))}
+#colorDialog h2{display:flex;align-items:center;gap:9px}
+.swatch{width:40px;height:40px}
+footer{opacity:.85}
+@media(max-width:560px){
+  header.appbar .btn{padding:8px 11px}
+  h1{font-size:1.12rem}
+}
 </style>
 </head>
 <body>
@@ -205,6 +273,7 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
       <button class="btn" type="button" data-view="month" aria-pressed="true">Maand</button>
       <button class="btn" type="button" data-view="week" aria-pressed="false">Week</button>
       <button class="btn" type="button" data-view="day" aria-pressed="false">Dag</button>
+      <button class="btn" id="colorBtnToolbar" type="button">🎨 Kleuren</button>
       <div class="search">
         <label class="sr-only" for="searchInput">Zoek in afspraken</label>
         <input id="searchInput" type="search" placeholder="Zoek afspraak, plaats of notitie…" autocomplete="off">
@@ -255,26 +324,10 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
 
       <section class="panel" aria-labelledby="settingsTitle">
         <h2 id="settingsTitle">Instellingen &amp; back-up</h2>
-        <div class="actionrow" role="group" aria-label="Thema">
-          <button class="btn small" type="button" data-theme-choice="light" aria-pressed="true">Licht</button>
-          <button class="btn small" type="button" data-theme-choice="dark" aria-pressed="false">Donker</button>
+        <div class="actionrow">
+          <button class="btn small" id="colorBtnSettings" type="button">🎨 Kleuren</button>
+          <span class="muted">Thema en pastelkleuren kiezen</span>
         </div>
-        <h3 style="margin-top:14px">Thema-presets</h3>
-        <div class="actionrow" role="group" aria-label="Thema-presets">
-          <button class="btn small" type="button" data-preset="neon" aria-pressed="false">Neon</button>
-          <button class="btn small" type="button" data-preset="minimal" aria-pressed="false">Minimal</button>
-          <button class="btn small" type="button" data-preset="speels" aria-pressed="false">Speels</button>
-        </div>
-        <h3 style="margin-top:14px">Achtergrondkleur</h3>
-        <div class="swatches" id="bgSwatches"></div>
-        <label class="color-picker">Eigen achtergrondkleur
-          <input type="color" id="bgColorPicker" value="#fce4ec" aria-label="Eigen achtergrondkleur kiezen">
-        </label>
-        <h3>Rand- en balkkleur</h3>
-        <div class="swatches" id="borderSwatches"></div>
-        <label class="color-picker">Eigen randkleur
-          <input type="color" id="borderColorPicker" value="#f48fb1" aria-label="Eigen randkleur kiezen">
-        </label>
         <label class="checkline" style="margin:4px 0 12px"><input id="rolloverToggle" type="checkbox" checked> Open taken meenemen naar vandaag</label>
         <label class="checkline" style="margin:4px 0 12px"><input id="holidaysToggle" type="checkbox" checked> Belgische feestdagen tonen</label>
         <div class="actionrow">
@@ -352,8 +405,40 @@ html[data-theme="dark"] .warnings{background:#4a2c00;color:#ffe0b2}
       </section>
     </aside>
   </div>
-  <footer>SmartCalendar werkt offline na het eerste bezoek. Geen account en geen kosten; synchronisatie is optioneel en versleuteld.</footer>
+  <footer>SmartCalendar werkt offline na het eerste bezoek. Geen account en geen kosten; synchronisatie is optioneel en versleuteld.<br>Versie v21</footer>
 </main>
+
+<dialog id="colorDialog" aria-labelledby="colorDialogTitle">
+  <div class="dialog-body">
+    <h2 id="colorDialogTitle">🎨 Kleuren</h2>
+    <p class="muted">Kies een rustig professioneel thema of je eigen pastelkleuren. Je keuze blijft op dit toestel bewaard; afspraken en synchronisatie veranderen niet.</p>
+    <h3>Thema</h3>
+    <div class="actionrow" role="group" aria-label="Thema">
+      <button class="btn small" type="button" data-theme-choice="light" aria-pressed="true">Licht</button>
+      <button class="btn small" type="button" data-theme-choice="dark" aria-pressed="false">Donker</button>
+    </div>
+    <h3 style="margin-top:14px">Thema-presets</h3>
+    <div class="actionrow" role="group" aria-label="Thema-presets">
+      <button class="btn small" type="button" data-preset="professioneel" aria-pressed="false">Professioneel</button>
+      <button class="btn small" type="button" data-preset="neon" aria-pressed="false">Neon</button>
+      <button class="btn small" type="button" data-preset="minimal" aria-pressed="false">Minimal</button>
+      <button class="btn small" type="button" data-preset="speels" aria-pressed="false">Speels</button>
+    </div>
+    <h3 style="margin-top:14px">Achtergrondkleur</h3>
+    <div class="swatches" id="bgSwatches"></div>
+    <label class="color-picker">Eigen achtergrondkleur
+      <input type="color" id="bgColorPicker" value="#edeffa" aria-label="Eigen achtergrondkleur kiezen">
+    </label>
+    <h3>Rand- en balkkleur</h3>
+    <div class="swatches" id="borderSwatches"></div>
+    <label class="color-picker">Eigen randkleur
+      <input type="color" id="borderColorPicker" value="#8b7bd8" aria-label="Eigen randkleur kiezen">
+    </label>
+    <div class="dialog-actions">
+      <button class="btn primary" id="colorCloseBtn" type="button">Sluiten</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="eventDialog" aria-labelledby="dialogTitle">
   <form class="dialog-body" id="eventForm" method="dialog">
@@ -479,8 +564,9 @@ function save(key, value){
 }
 let events = load(KEYS.events, []);
 let tasks = load(KEYS.tasks, []);
-let settings = Object.assign({theme:"light", bg:"#FCE4EC", border:"#F48FB1", showHolidays:true, showGoogle:true, taskRollover:true, preset:""}, load(KEYS.settings, {}));
+let settings = Object.assign({theme:"light", bg:"#EDEFFA", border:"#8B7BD8", showHolidays:true, showGoogle:true, taskRollover:true, preset:""}, load(KEYS.settings, {}));
 const THEME_PRESETS = {
+  professioneel:{theme:"light", bg:"#EDEFFA", border:"#8B7BD8"},
   neon:{theme:"dark", bg:"#BBDEFB", border:"#80DEEA"},
   minimal:{theme:"light", bg:"#FFFFFF", border:"#90CAF9"},
   speels:{theme:"light", bg:"#FFF9C4", border:"#F48FB1"}
@@ -1232,8 +1318,26 @@ function updateManifestLink(){
      bij elke applySettings een "nieuw" manifest ziet. */
   if(link.getAttribute("href") !== href) link.setAttribute("href", href);
 }
+function mixHex(a, b, t){
+  const pa = /^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$/.exec(a || "");
+  const pb = /^#([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})([0-9A-Fa-f]{2})$/.exec(b || "");
+  if(!pa || !pb) return a;
+  const ch = (i) => Math.round(parseInt(pa[i],16) + (parseInt(pb[i],16) - parseInt(pa[i],16)) * t)
+    .toString(16).padStart(2,"0");
+  return ("#" + ch(1) + ch(2) + ch(3)).toUpperCase();
+}
+function strongColor(hex){
+  /* Verdonker de gekozen randkleur tot witte tekst erop ruim leesbaar is. */
+  let c = /^#[0-9A-Fa-f]{6}$/.test(hex || "") ? hex.toUpperCase() : "#8B7BD8";
+  for(let i = 0; i < 40 && contrastText(c) !== "#FFFFFF"; i++) c = mixHex(c, "#1B1440", 0.08);
+  return c;
+}
 function applySettings(){
   document.documentElement.dataset.theme = settings.theme === "dark" ? "dark" : "light";
+  const strong = strongColor(settings.border);
+  document.documentElement.style.setProperty("--strong", strong);
+  document.documentElement.style.setProperty("--strong-2", mixHex(strong, "#2F5FB3", 0.38));
+  document.documentElement.style.setProperty("--accent-soft", mixHex(settings.border, "#FFFFFF", 0.72));
   document.documentElement.style.setProperty("--bg", settings.bg);
   document.documentElement.style.setProperty("--border", settings.border);
   document.documentElement.style.setProperty("--on-border", contrastText(settings.border));
@@ -1766,6 +1870,15 @@ document.addEventListener("click", (e) => {
 /* Vrije kleurkeuze: elke kleur kan achtergrond of rand worden; de
    randkleur gaat via applySettings ook als theme_color naar de
    service worker (validatie #RRGGBB gebeurt daar en in de worker). */
+for(const btnId of ["#colorBtnToolbar", "#colorBtnSettings"]){
+  const btn = $(btnId);
+  if(btn) btn.addEventListener("click", () => {
+    const dlg = $("#colorDialog");
+    if(dlg && !dlg.open) dlg.showModal();
+  });
+}
+const colorCloseBtn = $("#colorCloseBtn");
+if(colorCloseBtn) colorCloseBtn.addEventListener("click", () => $("#colorDialog").close());
 for(const [pickerId, key] of [["#bgColorPicker", "bg"], ["#borderColorPicker", "border"]]){
   const picker = $(pickerId);
   if(picker) picker.addEventListener("input", () => {
@@ -2242,7 +2355,7 @@ function dedupeExactDuplicates(){
   })().finally(() => { dedupePromise = null; });
   return dedupePromise;
 }
-const APP_VERSION = "v19";
+const APP_VERSION = "v21";
 let syncState = syncConfig ? (navigator.onLine ? "connected" : "offline") : "off";
 let syncMessage = "";
 let syncSkipped = 0;

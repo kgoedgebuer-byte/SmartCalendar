@@ -1,5 +1,5 @@
 "use strict";
-const CACHE = "smartcalendar-v20";
+const CACHE = "smartcalendar-v21";
 /* Aparte cache voor de gekozen kleuren (per toestel), zodat ze een
    herstart van de service worker en een versie-update overleven. */
 const THEME_CACHE = "smartcalendar-theme";

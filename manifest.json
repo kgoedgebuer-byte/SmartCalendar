@@ -1,5 +1,5 @@
 {
-  "background_color": "#F48FB1",
+  "background_color": "#8B7BD8",
   "description": "Persoonlijke agenda, gratis en optioneel versleuteld gesynchroniseerd.",
   "display": "standalone",
   "icons": [
@@ -29,5 +29,5 @@
   "scope": ".",
   "short_name": "SmartCalendar",
   "start_url": ".",
-  "theme_color": "#F48FB1"
+  "theme_color": "#8B7BD8"
 }
